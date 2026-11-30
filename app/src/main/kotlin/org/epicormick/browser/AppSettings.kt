@@ -1,0 +1,106 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package org.epicormick.browser
+
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** What the user can set. */
+data class AppSettings(
+    /** The engine for searches typed in standard tabs. */
+    val searchEngine: SearchEngine = SearchEngine.Google,
+    /** The engine for searches typed in private tabs. */
+    val privateSearchEngine: SearchEngine = SearchEngine.DuckDuckGo,
+    /** A folder chosen with the system folder picker (its tree address), or null for the Downloads folder. */
+    val downloadFolder: String? = null,
+    /** Ask before a download the page started on its own (a link the user chose to save never asks). */
+    val askBeforeDownload: Boolean = true,
+    /** Fingerprint (or screen lock) before the private tabs are shown. */
+    val requirePrivateLock: Boolean = true,
+    /** New tabs ask sites for their desktop version. On a tablet that is what sites should show. */
+    val desktopSite: Boolean = true,
+    /** Firefox's Enhanced Tracking Protection level. */
+    val trackingProtection: org.epicormick.browser.engine.TrackingProtection = org.epicormick.browser.engine.TrackingProtection.Standard,
+)
+
+/** Where settings are kept. The app uses SharedPreferences; tests use a map. */
+interface SettingsBacking {
+    fun getString(key: String): String?
+    fun getBoolean(key: String, default: Boolean): Boolean
+    fun put(key: String, value: String?)
+    fun put(key: String, value: Boolean)
+}
+
+class PrefsBacking(private val prefs: SharedPreferences) : SettingsBacking {
+    override fun getString(key: String): String? = prefs.getString(key, null)
+    override fun getBoolean(key: String, default: Boolean) = prefs.getBoolean(key, default)
+    override fun put(key: String, value: String?) = prefs.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
+    override fun put(key: String, value: Boolean) = prefs.edit().putBoolean(key, value).apply()
+}
+
+/** The settings as a flow for the UI; every change is saved at once. */
+class SettingsStore(private val backing: SettingsBacking) {
+    private val _settings = MutableStateFlow(load())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    private fun load() = AppSettings(
+        searchEngine = SearchEngine.entries.firstOrNull { it.name == backing.getString(SEARCH_ENGINE) } ?: SearchEngine.Google,
+        privateSearchEngine = SearchEngine.entries.firstOrNull { it.name == backing.getString(PRIVATE_SEARCH_ENGINE) } ?: SearchEngine.DuckDuckGo,
+        downloadFolder = backing.getString(DOWNLOAD_FOLDER)?.takeIf { it.isNotBlank() },
+        askBeforeDownload = backing.getBoolean(ASK_BEFORE_DOWNLOAD, true),
+        requirePrivateLock = backing.getBoolean(PRIVATE_LOCK, true),
+        desktopSite = backing.getBoolean(DESKTOP_SITE, true),
+        trackingProtection = org.epicormick.browser.engine.TrackingProtection.entries
+            .firstOrNull { it.name == backing.getString(TRACKING_PROTECTION) } ?: org.epicormick.browser.engine.TrackingProtection.Standard,
+    )
+
+    fun setTrackingProtection(level: org.epicormick.browser.engine.TrackingProtection) {
+        backing.put(TRACKING_PROTECTION, level.name)
+        _settings.value = _settings.value.copy(trackingProtection = level)
+    }
+
+    fun setSearchEngine(engine: SearchEngine) {
+        backing.put(SEARCH_ENGINE, engine.name)
+        _settings.value = _settings.value.copy(searchEngine = engine)
+    }
+
+    fun setPrivateSearchEngine(engine: SearchEngine) {
+        backing.put(PRIVATE_SEARCH_ENGINE, engine.name)
+        _settings.value = _settings.value.copy(privateSearchEngine = engine)
+    }
+
+    /** null = the Downloads folder. */
+    fun setDownloadFolder(folder: String?) {
+        backing.put(DOWNLOAD_FOLDER, folder)
+        _settings.value = _settings.value.copy(downloadFolder = folder)
+    }
+
+    fun setAskBeforeDownload(ask: Boolean) {
+        backing.put(ASK_BEFORE_DOWNLOAD, ask)
+        _settings.value = _settings.value.copy(askBeforeDownload = ask)
+    }
+
+    fun setRequirePrivateLock(require: Boolean) {
+        backing.put(PRIVATE_LOCK, require)
+        _settings.value = _settings.value.copy(requirePrivateLock = require)
+    }
+
+    fun setDesktopSite(desktop: Boolean) {
+        backing.put(DESKTOP_SITE, desktop)
+        _settings.value = _settings.value.copy(desktopSite = desktop)
+    }
+
+    private companion object {
+        const val TRACKING_PROTECTION = "tracking_protection"
+        const val DESKTOP_SITE = "desktop_site"
+        const val SEARCH_ENGINE = "search_engine"
+        const val PRIVATE_SEARCH_ENGINE = "private_search_engine"
+        const val DOWNLOAD_FOLDER = "download_folder"
+        const val ASK_BEFORE_DOWNLOAD = "ask_before_download"
+        const val PRIVATE_LOCK = "require_private_lock"
+    }
+}

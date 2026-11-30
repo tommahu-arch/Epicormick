@@ -1,0 +1,131 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package org.epicormick.browser.downloads
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class DownloadLogTest {
+    private fun rec(id: String, status: DownloadStatus = DownloadStatus.Running, priv: Boolean = false, at: Long = 1) =
+        DownloadRecord(id, "$id.bin", "https://x.example/$id", "application/octet-stream", -1, 0, status, at, isPrivate = priv)
+
+    private fun ids(log: DownloadLog) = log.records.map { it.id }
+
+    @Test fun `newest first`() {
+        val log = DownloadLog.EMPTY.add(rec("a")).add(rec("b"))
+        assertEquals(listOf("b", "a"), ids(log))
+    }
+
+    @Test fun `ids must be valid and new`() {
+        val log = DownloadLog.EMPTY.add(rec("a"))
+        for (bad in listOf<() -> Unit>({ log.add(rec("a")) }, { log.add(rec("a b")) }, { log.add(rec("")) })) {
+            try { bad(); fail("expected IllegalArgumentException") } catch (_: IllegalArgumentException) {}
+        }
+    }
+
+    @Test fun `progress updates a running download, the size can become known`() {
+        val log = DownloadLog.EMPTY.add(rec("a")).progress("a", 50, -1).progress("a", 80, 1000)
+        assertEquals(80, log["a"]!!.done)
+        assertEquals(1000, log["a"]!!.total)
+        assertEquals(1000, log.progress("a", 90, -1)["a"]!!.total) // an unknown size does not erase the known one
+    }
+
+    @Test fun `describe sets the real name, type and size of a running download`() {
+        val log = DownloadLog.EMPTY.add(rec("a")).describe("a", "report.pdf", "application/pdf", 2048)
+        val r = log["a"]!!
+        assertEquals("report.pdf", r.fileName)
+        assertEquals("application/pdf", r.mimeType)
+        assertEquals(2048, r.total)
+        assertEquals(2048, log.describe("a", "x", "y", -1)["a"]!!.total)
+        val done = log.finish("a", 1, "report.pdf", "u")
+        assertSame(done, done.describe("a", "other", "z", 1))
+    }
+
+    @Test fun `finish records the final name and place and the real size`() {
+        val log = DownloadLog.EMPTY.add(rec("a")).progress("a", 70, -1).finish("a", 9, "a (1).bin", "content://x/1")
+        val r = log["a"]!!
+        assertEquals(DownloadStatus.Done, r.status)
+        assertEquals("a (1).bin", r.fileName)
+        assertEquals("content://x/1", r.uri)
+        assertEquals(70, r.total)
+        assertEquals(9, r.finishedAt)
+    }
+
+    @Test fun `fail and cancel only touch running downloads`() {
+        val log = DownloadLog.EMPTY.add(rec("a")).add(rec("b"))
+        val failed = log.fail("a", 5, "no network")
+        assertEquals("no network", failed["a"]!!.error)
+        assertEquals(DownloadStatus.Failed, failed["a"]!!.status)
+        assertEquals(DownloadStatus.Cancelled, log.cancel("b", 5)["b"]!!.status)
+        assertSame(failed, failed.cancel("a", 6)) // already over
+        assertSame(failed, failed.finish("a", 6, "x", "u"))
+        assertSame(failed, failed.progress("a", 5, 5))
+        assertSame(log, log.fail("nope", 1, "x"))
+    }
+
+    @Test fun `remove and clear finished`() {
+        val log = DownloadLog.EMPTY.add(rec("a")).add(rec("b")).add(rec("c")).cancel("b", 1).finish("c", 1, "c", "u")
+        assertEquals(listOf("c", "a"), ids(log.remove("b")))
+        assertSame(log, log.remove("nope"))
+        assertEquals(listOf("a"), ids(log.clearFinished())) // the running one stays
+    }
+
+    @Test fun `private downloads are separate and can be forgotten`() {
+        val log = DownloadLog.EMPTY.add(rec("a")).add(rec("p", priv = true))
+        assertEquals(listOf("p"), log.visible(true).map { it.id })
+        assertEquals(listOf("a"), log.visible(false).map { it.id })
+        assertEquals(listOf("a"), ids(log.forgetPrivate()))
+    }
+
+    @Test fun `the cap drops the oldest finished ones but never a running one`() {
+        var log = DownloadLog.EMPTY.add(rec("running"))
+        for (i in 1..DownloadLog.MAX_RECORDS + 10) {
+            log = log.add(rec("d$i")).finish("d$i", 1, "d$i", "u")
+        }
+        assertEquals(DownloadLog.MAX_RECORDS, log.size)
+        assertNotNull(log["running"])
+        assertNotNull(log["d${DownloadLog.MAX_RECORDS + 10}"])
+        assertNull(log["d1"])
+    }
+
+    // ---- persistence
+
+    @Test fun `restore from text gives the same log, without private downloads`() {
+        val log = DownloadLog.EMPTY
+            .add(rec("a")).finish("a", 8, "Tab\tname \\ x.pdf", "content://media/1")
+            .add(rec("b")).fail("b", 9, "bad\nnews")
+            .add(rec("p", priv = true))
+        val back = DownloadLog.parse(log.serialize())!!
+        assertEquals(listOf("b", "a"), ids(back))
+        assertEquals(log["a"], back["a"])
+        assertEquals("bad\nnews", back["b"]!!.error)
+    }
+
+    @Test fun `a download that was running comes back as interrupted`() {
+        val back = DownloadLog.parse(DownloadLog.EMPTY.add(rec("a", at = 7)).serialize())!!
+        assertEquals(DownloadStatus.Failed, back["a"]!!.status)
+        assertEquals("Interrupted", back["a"]!!.error)
+        assertTrue(back.running().isEmpty())
+    }
+
+    @Test fun `parse refuses damaged text`() {
+        val good = DownloadLog.EMPTY.add(rec("a")).finish("a", 8, "a", "u").serialize()
+        for (bad in listOf(
+            "",
+            "garbage",
+            good.replace("downloads 1", "downloads 2"),
+            good.replace("\tDone\t", "\tWeird\t"),
+            good.replace("a\ta\t", "a b\ta\t"), // bad id
+            good.trimEnd() + "\n" + good.lines()[1] + "\n", // duplicate id
+            good.replace("\t8\t", "\tx\t"), // not a number
+            good.replace("https://x.example/a", "a\\q"), // bad escape
+        )) assertNull("should refuse: $bad", DownloadLog.parse(bad))
+    }
+}

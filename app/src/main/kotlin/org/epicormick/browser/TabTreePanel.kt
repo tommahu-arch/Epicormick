@@ -1,0 +1,322 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package org.epicormick.browser
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+/**
+ * The tab tree as an indented list: tap to select, the arrow folds a branch, long-press for the menu.
+ * (The mind-map drawing with pan and zoom comes later.)
+ */
+@Composable
+fun TabTreePanel(
+    tabs: TabsState,
+    manager: TabManager,
+    favicons: FaviconStore,
+    onSelected: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    // The magnifier: a search field that keeps only the tabs whose title or address contains the text.
+    var searchOpen by remember { mutableStateOf(false) }
+    val query = rememberTextFieldState()
+    val needle = if (searchOpen) query.text.toString().trim() else ""
+    val filtering = needle.isNotEmpty()
+    val rows = if (filtering) {
+        // Matches are listed flat, in tree order, whether or not their branch is folded.
+        val all = ArrayList<org.epicormick.browser.tree.TabRow>()
+        fun walk(parent: String?) {
+            for (child in tabs.tree.children(parent)) {
+                val info = tabs.infos[child.id]
+                if (tabLabel(info).contains(needle, ignoreCase = true) || info?.url.orEmpty().contains(needle, ignoreCase = true)) {
+                    all += org.epicormick.browser.tree.TabRow(child, 0, false)
+                }
+                walk(child.id)
+            }
+        }
+        walk(null)
+        all
+    } else tabs.tree.visibleRows()
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(searchOpen) { if (searchOpen) searchFocus.requestFocus() }
+    val rowsNow by rememberUpdatedState(rows)
+    val tabsNow by rememberUpdatedState(tabs)
+    val rowHeightPx = with(LocalDensity.current) { ROW_HEIGHT.toPx() }
+    // Drag and drop: the tab being dragged, how far it has moved, and where it would land.
+    var dragId by remember { mutableStateOf<String?>(null) }
+    var dragStart by remember { mutableStateOf(0) }
+    var dragDy by remember { mutableStateOf(0f) }
+    var dragDx by remember { mutableStateOf(0f) }
+    val indentPx = with(LocalDensity.current) { INDENT.toPx() }
+    fun dropFor(id: String, tree: org.epicormick.browser.tree.TabTree, current: List<org.epicormick.browser.tree.TabRow>) =
+        resolveDrop(tree, current, id, dragStart * rowHeightPx + rowHeightPx / 2 + dragDy, dragDx, rowHeightPx, indentPx)
+    val drop = dragId?.let { dropFor(it, tabs.tree, rows) }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+        modifier = modifier.widthIn(max = 460.dp).heightIn(max = 640.dp),
+    ) {
+        Column {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp)) {
+            IconButton(onClick = { searchOpen = !searchOpen; query.clearText() }) {
+                Icon(
+                    Icons.Default.Search,
+                    contentDescription = "Filter tabs",
+                    tint = if (searchOpen) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                )
+            }
+            if (searchOpen) {
+                BasicTextField(
+                    state = query,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    decorator = { inner ->
+                        if (query.text.isEmpty()) Text("Filter tabs", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        inner()
+                    },
+                    modifier = Modifier.weight(1f).focusRequester(searchFocus),
+                )
+                Text("${rows.size}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp))
+                IconButton(onClick = { query.clearText() }, enabled = query.text.isNotEmpty()) {
+                    Icon(Icons.Default.Close, contentDescription = "Clear filter")
+                }
+            }
+        }
+        LazyColumn(userScrollEnabled = dragId == null, modifier = Modifier.padding(bottom = 8.dp)) {
+            items(rows, key = { it.node.id }) { row ->
+                val node = row.node
+                val selected = node.id == tabs.selectedId
+                val dragging = dragId == node.id
+                val rowIndex = rows.indexOf(row)
+                val accent = MaterialTheme.colorScheme.primary
+                Box(
+                    modifier = Modifier
+                        .zIndex(if (dragging) 1f else 0f)
+                        .drawBehind {
+                            // The insertion line: above this row, or below the last row of the list.
+                            val d = drop
+                            if (d != null && d.highlightId == null) {
+                                val y = when {
+                                    d.gap == rowIndex -> 0f
+                                    d.gap == rowIndex + 1 && rowIndex == rows.lastIndex -> size.height
+                                    else -> null
+                                }
+                                if (y != null) {
+                                    val x = (8.dp + INDENT * d.depth).toPx()
+                                    drawLine(accent, Offset(x, y), Offset(size.width, y), strokeWidth = 4f)
+                                }
+                            }
+                        }
+                        .graphicsLayer { translationY = if (dragging) dragDy else 0f; alpha = if (dragging) 0.8f else 1f },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(ROW_HEIGHT)
+                            .background(
+                                when {
+                                    drop?.highlightId == node.id ->
+                                        accent.copy(alpha = 0.25f)
+                                    selected -> MaterialTheme.colorScheme.secondaryContainer
+                                    else -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0f)
+                                },
+                            )
+                            .combinedClickable(
+                                onClick = {
+                                    manager.select(node.id)
+                                    onSelected()
+                                },
+                                onLongClick = { menuFor = node.id },
+                            )
+                            .padding(start = 4.dp + INDENT * row.depth),
+                    ) {
+                        // The grip: drag it to move the tab, with its children, onto another branch.
+                        Text(
+                            text = "⠿",
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .width(28.dp)
+                                // The grip sits near the screen edge: keep the back gesture from taking the drag.
+                                .systemGestureExclusion()
+                                .pointerInput(node.id, filtering) {
+                                    if (filtering) return@pointerInput
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            dragId = node.id
+                                            dragStart = rowsNow.indexOfFirst { r -> r.node.id == node.id }
+                                            dragDy = 0f
+                                            dragDx = 0f
+                                        },
+                                        onDrag = { change, amount -> change.consume(); dragDy += amount.y; dragDx += amount.x },
+                                        onDragEnd = {
+                                            val id = dragId
+                                            val place = id?.let { dropFor(it, tabsNow.tree, rowsNow) }?.placement
+                                            if (id != null && place != null) manager.move(id, place.parentId, place.index)
+                                            dragId = null
+                                        },
+                                        onDragCancel = { dragId = null },
+                                    )
+                                },
+                        )
+                        if (row.hasChildren && !filtering) {
+                            Text(
+                                text = if (node.collapsed) "▸" else "▾",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clickable { manager.setCollapsed(node.id, !node.collapsed) }
+                                    .padding(top = 4.dp),
+                                textAlign = TextAlign.Center,
+                            )
+                        } else {
+                            Spacer(Modifier.width(32.dp))
+                        }
+                        if (node.locked) {
+                            Icon(
+                                Icons.Default.Lock,
+                                contentDescription = "Locked",
+                                modifier = Modifier.padding(end = 6.dp).size(16.dp),
+                            )
+                        }
+                        Favicon(
+                            icon = tabs.infos[node.id]?.url?.let(favicons::iconFor),
+                            fallback = tabLabel(tabs.infos[node.id]),
+                        )
+                        Text(
+                            text = tabLabel(tabs.infos[node.id]),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f).padding(start = 8.dp),
+                        )
+                        IconButton(onClick = { manager.closeTab(node.id) }, enabled = !node.locked) {
+                            Icon(Icons.Default.Close, contentDescription = "Close tab")
+                        }
+                    }
+                    DropdownMenu(expanded = menuFor == node.id, onDismissRequest = { menuFor = null }) {
+                        @Composable
+                        fun item(label: String, enabled: Boolean = true, action: () -> Unit) =
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                enabled = enabled,
+                                onClick = { menuFor = null; action() },
+                            )
+                        DropdownMenuItem(
+                            text = { Text("New child") },
+                            onClick = { menuFor = null; manager.newChild(node.id); onSelected() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Open in split view") },
+                            enabled = node.id != tabs.selectedId,
+                            onClick = { menuFor = null; if (manager.startSplit(node.id)) onSelected() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Duplicate tab") },
+                            onClick = { menuFor = null; manager.duplicate(node.id); onSelected() },
+                        )
+                        item("Close tab", enabled = !node.locked) { manager.closeTab(node.id) }
+                        item("Close branch") { manager.closeBranch(node.id) }
+                        item("Close all other branches") { manager.closeOthers(node.id) }
+                        item(if (node.locked) "Unlock tab" else "Lock tab") {
+                            manager.setLocked(node.id, !node.locked)
+                        }
+                        item(if (node.locked) "Unlock branch" else "Lock branch") {
+                            manager.setBranchLocked(node.id, !node.locked)
+                        }
+                    }
+                }
+            }
+        }
+        }
+    }
+}
+
+private val ROW_HEIGHT = 48.dp
+private val INDENT = 20.dp
+
+/** The site icon, or the first letter of the label on a round background when there is none. */
+@Composable
+private fun Favicon(icon: ImageBitmap?, fallback: String) {
+    if (icon != null) {
+        Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(20.dp).clip(RoundedCornerShape(4.dp)))
+    } else {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            Text(
+                text = fallback.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "·",
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
+}

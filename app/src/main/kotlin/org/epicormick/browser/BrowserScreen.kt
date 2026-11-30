@@ -1,0 +1,1240 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package org.epicormick.browser
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.res.Configuration
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.selectAll
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import org.epicormick.browser.engine.TranslationStatus
+import org.epicormick.browser.engine.AdBlockState
+import org.epicormick.browser.engine.AdBlockStatus
+import org.epicormick.browser.engine.AdBlocker
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import org.epicormick.browser.bookmarks.BookmarkTree.Companion.ROOT_ID
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpOffset
+import org.epicormick.browser.engine.BrowserTab
+import org.epicormick.browser.engine.EngineInfo
+import org.epicormick.browser.engine.LinkPress
+
+@Composable
+fun BrowserScreen(
+    spaces: TabSpaces,
+    lock: PrivateLock,
+    bookmarks: BookmarkManager,
+    history: HistoryManager,
+    favicons: FaviconStore,
+    adBlock: AdBlocker,
+    settingsStore: SettingsStore,
+    downloader: Downloader,
+    siteAgents: SiteAgents,
+    engineInfo: EngineInfo,
+) {
+    val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+    MaterialTheme(colorScheme = colors) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            BrowserContent(spaces, lock, bookmarks, history, favicons, adBlock, settingsStore, downloader, siteAgents, engineInfo)
+        }
+    }
+}
+
+@Composable
+private fun BrowserContent(
+    spaces: TabSpaces,
+    lock: PrivateLock,
+    bookmarks: BookmarkManager,
+    history: HistoryManager,
+    favicons: FaviconStore,
+    adBlock: AdBlocker,
+    settingsStore: SettingsStore,
+    downloader: Downloader,
+    siteAgents: SiteAgents,
+    engineInfo: EngineInfo,
+) {
+    val manager by spaces.active.collectAsStateWithLifecycle()
+    val isPrivate = manager !== spaces.classic
+    var confirmClosePrivate by remember { mutableStateOf(false) }
+    val tabs by manager.state.collectAsStateWithLifecycle()
+    val appSettings by settingsStore.settings.collectAsStateWithLifecycle()
+    val pendingDownload by downloader.pending.collectAsStateWithLifecycle()
+    var confirmExit by remember { mutableStateOf(false) }
+    val adState by adBlock.state.collectAsStateWithLifecycle()
+    val installPrompt by adBlock.installPrompt.collectAsStateWithLifecycle()
+    val popup by adBlock.popup.collectAsStateWithLifecycle()
+    val updateStatus by adBlock.update.collectAsStateWithLifecycle()
+    var extensionsOpen by remember { mutableStateOf(false) }
+    var closedOpen by remember { mutableStateOf(false) }
+    val appContext = LocalContext.current
+    val activity = LocalActivity.current
+
+    // Look for an extension update at most once a day, once we know whether it is installed.
+    LaunchedEffect(adState.status) {
+        if (adState.status == AdBlockStatus.Enabled || adState.status == AdBlockStatus.Disabled) {
+            val prefs = appContext.getSharedPreferences("epicormick", android.content.Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            if (UpdateSchedule.isDue(prefs.getLong("extension_update_check", 0L), now)) {
+                prefs.edit().putLong("extension_update_check", now).apply()
+                adBlock.checkForUpdate()
+            }
+        }
+    }
+    // Always enabled: toggling it while a back gesture is in progress crashes in androidx.navigationevent
+    // ("This input is not added to any dispatcher"). The focused pane decides what Back does.
+    val backHandlers = remember { PaneBackHandlers() }
+    val focusedIndex = if (tabs.split?.secondId == tabs.selectedId) 1 else 0
+    BackHandler { backHandlers.handlers[focusedIndex]?.invoke() }
+
+    installPrompt?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = prompt::deny,
+            title = { Text(if (prompt.isUpdate) "Update ${prompt.name}?" else "Add ${prompt.name}?") },
+            text = {
+                Column {
+                    Text(if (prompt.isUpdate) "The new version also asks to:" else "It will be able to:")
+                    (prompt.permissions + prompt.origins).forEach { Text("\u2022 $it", style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = { TextButton(onClick = prompt::accept) { Text(if (prompt.isUpdate) "Update" else "Add") } },
+            dismissButton = { TextButton(onClick = prompt::deny) { Text("Cancel") } },
+        )
+    }
+    pendingDownload?.let { pending ->
+        val request = pending.request
+        val host = try { java.net.URI(request.url).host } catch (_: Exception) { null }
+        AlertDialog(
+            onDismissRequest = downloader::decline,
+            title = { Text("Download file?") },
+            text = {
+                Column {
+                    Text(pending.fileName, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        listOfNotNull(
+                            request.contentLength.takeIf { it >= 0 }?.let { formatSize(it) },
+                            host?.let { "from $it" },
+                        ).joinToString(" \u00b7 "),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text("Saved to: ${folderLabel(appSettings.downloadFolder?.let { id -> runCatching { android.provider.DocumentsContract.getTreeDocumentId(android.net.Uri.parse(id)) }.getOrNull() })}", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = downloader::confirm) { Text("Download") } },
+            dismissButton = { TextButton(onClick = downloader::decline) { Text("Cancel") } },
+        )
+    }
+    if (confirmExit) {
+        AlertDialog(
+            onDismissRequest = { confirmExit = false },
+            title = { Text("Exit Epicormick?") },
+            text = { Text("Your private tabs will be closed and forgotten. Your other tabs are kept for next time.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmExit = false
+                    spaces.closePrivate()
+                    activity?.finishAndRemoveTask()
+                }) { Text("Yes") }
+            },
+            dismissButton = { TextButton(onClick = { confirmExit = false }) { Text("No") } },
+        )
+    }
+    if (confirmClosePrivate) {
+        AlertDialog(
+            onDismissRequest = { confirmClosePrivate = false },
+            title = { Text("Close all private tabs?") },
+            text = { Text("${tabs.tree.size} private ${if (tabs.tree.size == 1) "tab" else "tabs"} will be closed and forgotten. This cannot be undone.") },
+            confirmButton = { TextButton(onClick = { confirmClosePrivate = false; spaces.closePrivate() }) { Text("Yes") } },
+            dismissButton = { TextButton(onClick = { confirmClosePrivate = false }) { Text("No") } },
+        )
+    }
+    if (closedOpen) {
+        ClosedTabsDialog(
+            entries = tabs.closed,
+            favicons = favicons,
+            onRestore = { manager.restoreClosed(it) },
+            onRestoreAll = { manager.restoreAllClosed() },
+            onClear = { manager.clearClosed() },
+            onDismiss = { closedOpen = false },
+        )
+    }
+    if (extensionsOpen) {
+        ExtensionsDialog(
+            adBlock = adBlock,
+            state = adState,
+            update = updateStatus,
+            onOpenPanel = { adBlock.openPanel(tabs.current) },
+            onDismiss = { extensionsOpen = false },
+        )
+    }
+    popup?.let { p ->
+        Dialog(onDismissRequest = adBlock::dismissPopup) {
+            Surface(shape = RoundedCornerShape(16.dp), modifier = Modifier.width(420.dp).heightIn(max = 640.dp).height(600.dp)) {
+                val context = LocalContext.current
+                val view = remember(p) { p.createView(context) }
+                AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    val onExit: () -> Unit = {
+        if (spaces.hasPrivateTabs) confirmExit = true else activity?.finishAndRemoveTask()
+    }
+    @Composable
+    fun Pane(index: Int, tabId: String, tab: BrowserTab, modifier: Modifier) =
+        BrowserPane(
+            index, tabId, tab, focused = tabs.selectedId == tabId, tabs, manager, spaces, lock, bookmarks, history, favicons,
+            adBlock, settingsStore, downloader, siteAgents, engineInfo, backHandlers,
+            onExtensions = { extensionsOpen = true },
+            onClosedTabs = { closedOpen = true },
+            onExit = onExit,
+            onClosePrivate = { confirmClosePrivate = true },
+            modifier = modifier,
+        )
+
+    Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+        val split = tabs.split
+        if (split == null) {
+            Pane(0, tabs.selectedId, tabs.current, Modifier.fillMaxSize())
+        } else {
+            SplitLayout(
+                ratio = split.ratio,
+                landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
+                onRatio = manager::setSplitRatio,
+                first = { m -> Pane(0, split.firstId, split.first, m) },
+                second = { m -> Pane(1, split.secondId, split.second, m) },
+            )
+        }
+    }
+}
+
+/** What Back does in each pane. The screen has one back handler; it calls the focused pane's. */
+private class PaneBackHandlers {
+    val handlers = arrayOfNulls<() -> Unit>(2)
+}
+
+/**
+ * Two panes with a draggable separator: portrait (taller than wide) stacks them with a horizontal separator,
+ * landscape puts them side by side with a vertical one. Double-tap the separator to get 50/50 back.
+ */
+@Composable
+private fun SplitLayout(
+    ratio: Float,
+    landscape: Boolean,
+    onRatio: (Float) -> Unit,
+    first: @Composable (Modifier) -> Unit,
+    second: @Composable (Modifier) -> Unit,
+) {
+    var share by remember(ratio) { mutableStateOf(ratio) }
+    var total by remember { mutableStateOf(1) }
+    val bar = 20.dp
+    val handleColor = MaterialTheme.colorScheme.outline
+    @Composable
+    fun Separator(modifier: Modifier) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .pointerInput(landscape) {
+                    detectTapGestures(onDoubleTap = { share = 0.5f; onRatio(0.5f) })
+                }
+                .pointerInput(landscape) {
+                    detectDragGestures(
+                        onDragEnd = { onRatio(share) },
+                        onDragCancel = { onRatio(share) },
+                    ) { change, drag ->
+                        change.consume()
+                        share = (share + (if (landscape) drag.x else drag.y) / total).coerceIn(0.2f, 0.8f)
+                    }
+                },
+        ) {
+            Box(
+                Modifier
+                    .then(if (landscape) Modifier.width(4.dp).height(48.dp) else Modifier.height(4.dp).width(48.dp))
+                    .background(handleColor, RoundedCornerShape(2.dp)),
+            )
+        }
+    }
+    if (landscape) {
+        Row(Modifier.fillMaxSize().onSizeChanged { total = it.width.coerceAtLeast(1) }) {
+            first(Modifier.weight(share).fillMaxHeight())
+            Separator(Modifier.width(bar).fillMaxHeight())
+            second(Modifier.weight(1f - share).fillMaxHeight())
+        }
+    } else {
+        Column(Modifier.fillMaxSize().onSizeChanged { total = it.height.coerceAtLeast(1) }) {
+            first(Modifier.weight(share).fillMaxWidth())
+            Separator(Modifier.height(bar).fillMaxWidth())
+            second(Modifier.weight(1f - share).fillMaxWidth())
+        }
+    }
+}
+
+/**
+ * One browser pane: the pill, the address bar and the page of one tab, with everything that belongs to that tab
+ * (find bar, dialogs, tab tree, history...). Split view shows two of them; the focused one is the selected tab.
+ */
+@Composable
+private fun BrowserPane(
+    index: Int,
+    tabId: String,
+    tab: BrowserTab,
+    focused: Boolean,
+    tabs: TabsState,
+    manager: TabManager,
+    spaces: TabSpaces,
+    lock: PrivateLock,
+    bookmarks: BookmarkManager,
+    history: HistoryManager,
+    favicons: FaviconStore,
+    adBlock: AdBlocker,
+    settingsStore: SettingsStore,
+    downloader: Downloader,
+    siteAgents: SiteAgents,
+    engineInfo: EngineInfo,
+    backHandlers: PaneBackHandlers,
+    onExtensions: () -> Unit,
+    onClosedTabs: () -> Unit,
+    onExit: () -> Unit,
+    onClosePrivate: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isPrivate = manager !== spaces.classic
+    val state by tab.state.collectAsStateWithLifecycle()
+    val appSettings by settingsStore.settings.collectAsStateWithLifecycle()
+    // The engine for this tab's searches: the default for standard or private tabs, unless the icon in the bar changed it.
+    var engineOverride by remember(tabId) { mutableStateOf<SearchEngine?>(null) }
+    val searchEngine = engineOverride ?: if (isPrivate) appSettings.privateSearchEngine else appSettings.searchEngine
+    var settingsOpen by remember { mutableStateOf(false) }
+    var aboutOpen by remember { mutableStateOf(false) }
+    var userAgentOpen by remember { mutableStateOf(false) }
+    var translateOpen by remember { mutableStateOf(false) }
+    var siteInfoOpen by remember { mutableStateOf(false) }
+    var findOpen by remember { mutableStateOf(false) }
+    var findTick by remember { mutableStateOf(0) }
+    val openFind: () -> Unit = { findOpen = true; findTick++ }
+    val focusedNow by rememberUpdatedState(focused)
+    LaunchedEffect(Unit) { KeyCommands.findInPage.collect { if (focusedNow) openFind() } }
+    LaunchedEffect(tab) { findOpen = false }
+    val siteRules by siteAgents.rules.collectAsStateWithLifecycle()
+    var downloadsOpen by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val addressFocus = remember { FocusRequester() }
+    var treeOpen by remember { mutableStateOf(false) }
+    val bookmarkTree by bookmarks.tree.collectAsStateWithLifecycle()
+    val adState by adBlock.state.collectAsStateWithLifecycle()
+    val badges by adBlock.badges.collectAsStateWithLifecycle()
+    var historyOpen by remember { mutableStateOf(false) }
+    val appContext = LocalContext.current
+    val activity = LocalActivity.current
+    val blank = state.url.isEmpty() || state.url == "about:blank"
+    var bookmarkDraft by remember { mutableStateOf<BookmarkDraft?>(null) }
+    var linkPress by remember { mutableStateOf<LinkPress?>(null) }
+
+    DisposableEffect(tab) {
+        linkPress = null
+        tab.onLinkLongPress = { linkPress = it }
+        onDispose { tab.onLinkLongPress = null }
+    }
+
+    // Private tabs fetch no icons: that would leave the visited sites in the icon cache on disk.
+    LaunchedEffect(state.url, state.loading, isPrivate) { if (!state.loading && !isPrivate) favicons.request(state.url) }
+
+    // The single back handler of the screen (always enabled, see BrowserContent) asks the focused pane to handle it.
+    SideEffect {
+        backHandlers.handlers[index] = {
+            when {
+                findOpen -> findOpen = false
+                aboutOpen -> aboutOpen = false
+                settingsOpen -> settingsOpen = false
+                downloadsOpen -> downloadsOpen = false
+                historyOpen -> historyOpen = false
+                treeOpen -> treeOpen = false
+                state.canGoBack -> tab.goBack()
+                // Nothing to go back to in a split view: close the split (both tabs stay open).
+                tabs.split != null -> manager.endSplit()
+                // Nothing to go back to: close this tab and return to the one used before it. Only when it is the
+                // last tab does the app exit (in private mode, closing the last private tab goes back to classic).
+                else -> if (!manager.closeSelectedAndReturn()) {
+                    if (isPrivate) manager.closeTab(tabs.selectedId) else activity?.finish()
+                }
+            }
+        }
+    }
+    DisposableEffect(index) { onDispose { backHandlers.handlers[index] = null } }
+
+    // Touching a pane gives it the focus (it becomes the selected tab).
+    fun Modifier.paneFocus(): Modifier = pointerInput(tabId) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Press && !focusedNow) manager.select(tabId)
+            }
+        }
+    }
+
+    bookmarkDraft?.let { draft ->
+        val existing = draft.existingId?.let(bookmarkTree::get)
+        FolderPickerDialog(
+            tree = bookmarkTree,
+            title = if (existing != null) "Edit bookmark" else "Save bookmark",
+            confirmLabel = "Save",
+            initialFolder = existing?.parentId ?: ROOT_ID,
+            name = draft.title,
+            onCreateFolder = { parent, folderName -> bookmarks.addFolder(parent, folderName) },
+            onConfirm = { folderId, name ->
+                val parent = folderId ?: ROOT_ID
+                if (existing == null) {
+                    bookmarks.addBookmark(parent, name, draft.url)
+                } else {
+                    bookmarks.rename(existing.id, name)
+                    if (existing.parentId != parent) bookmarks.move(existing.id, parent, Int.MAX_VALUE)
+                }
+                bookmarkDraft = null
+            },
+            onDismiss = { bookmarkDraft = null },
+        )
+    }
+
+    if (siteInfoOpen) SiteInfoDialog(state, appSettings.trackingProtection) { siteInfoOpen = false }
+    if (translateOpen) {
+        var languages by remember { mutableStateOf<Pair<List<Pair<String, String>>, List<Pair<String, String>>>?>(null) }
+        var loaded by remember { mutableStateOf(false) }
+        LaunchedEffect(tab) { tab.translationLanguages { languages = it; loaded = true } }
+        TranslateDialog(
+            languages = languages,
+            loaded = loaded,
+            detected = state.pageLanguage,
+            status = state.translation,
+            onTranslate = { from, to -> tab.translate(from, to); translateOpen = false },
+            onDismiss = { translateOpen = false },
+        )
+    }
+    if (userAgentOpen) {
+        val site = org.epicormick.browser.useragent.SiteUserAgents.siteOf(state.url)
+        var engineUserAgent by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(tab) { tab.readUserAgent { engineUserAgent = it } }
+        UserAgentDialog(
+            current = UserAgents.choiceFor(state.userAgent),
+            currentUserAgent = engineUserAgent,
+            site = site,
+            remembered = site?.let { siteRules[it] },
+            canRemember = !isPrivate,
+            onApply = { choice, remember ->
+                if (site != null && !isPrivate) {
+                    if (remember) siteAgents.remember(site, choice) else if (siteRules[site] != null) siteAgents.forget(site)
+                }
+                tab.setUserAgent(UserAgents.specFor(choice))
+                userAgentOpen = false
+            },
+            onDismiss = { userAgentOpen = false },
+        )
+    }
+    Column(modifier = modifier.fillMaxSize().paneFocus()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Pill(
+                tabCount = tabs.tree.size,
+                treeOpen = treeOpen,
+                canGoBack = state.canGoBack,
+                canGoForward = state.canGoForward,
+                adBlock = adState,
+                onExtensions = onExtensions,
+                onHistory = { historyOpen = true; aboutOpen = false; settingsOpen = false; downloadsOpen = false; treeOpen = false },
+                onSavePdf = { savePagePdf(appContext, tab, state.url, appSettings.downloadFolder) },
+                onPrint = { printPage(activity ?: appContext, tab, state.url, state.title) },
+                onFind = openFind,
+                onScreenshot = {
+                    val toast = { msg: String -> android.os.Handler(android.os.Looper.getMainLooper()).post { android.widget.Toast.makeText(appContext, msg, android.widget.Toast.LENGTH_LONG).show() } }
+                    val host = runCatching { java.net.URI(state.url).host }.getOrNull()?.removePrefix("www.")?.takeIf { it.isNotBlank() } ?: "page"
+                    val name = "capture-" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date()) + "-" + host + ".png"
+                    val folder = appSettings.downloadFolder
+                    toast("Capturing\u2026")
+                    tab.captureFullPage { bitmap ->
+                        if (bitmap == null) toast("Screenshot failed") else Thread {
+                            try {
+                                val file = AndroidDownloadSink(appContext).create(name, "image/png", folder)
+                                try {
+                                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, file.output)
+                                    file.commit()
+                                    toast("Saved ${file.name}")
+                                } catch (e: Exception) { file.abort(); throw e }
+                            } catch (e: Exception) { toast("Screenshot failed: ${e.message}") }
+                        }.start()
+                    }
+                },
+                translation = state.translation,
+                onTranslate = { if (state.translation == TranslationStatus.Translated) tab.restoreOriginal() else translateOpen = true },
+                userAgentLabel = UserAgents.label(UserAgents.choiceFor(state.userAgent)),
+                onUserAgent = { userAgentOpen = true },
+                onDownloads = { downloadsOpen = true; aboutOpen = false; settingsOpen = false; historyOpen = false; treeOpen = false },
+                onExit = onExit,
+                onAbout = { aboutOpen = true; settingsOpen = false; downloadsOpen = false; historyOpen = false; treeOpen = false },
+                onSettings = { settingsOpen = true; aboutOpen = false; downloadsOpen = false; historyOpen = false; treeOpen = false },
+                closedCount = tabs.closed.size,
+                onClosedTabs = { onClosedTabs(); treeOpen = false },
+                onSetAdBlock = adBlock::setEnabled,
+                splitActive = tabs.split != null,
+                onSplit = { treeOpen = false; if (tabs.split != null) manager.endSplit() else manager.startSplit() },
+                isPrivate = isPrivate,
+                onTogglePrivate = {
+                    treeOpen = false
+                    historyOpen = false
+                    // Leaving the private tabs is free; going in asks for the fingerprint (or screen lock).
+                    if (isPrivate || !appSettings.requirePrivateLock) spaces.togglePrivate()
+                    else lock.require(appContext) { spaces.togglePrivate() }
+                },
+                onClosePrivate = onClosePrivate,
+                onToggleTree = { treeOpen = !treeOpen },
+                onNewTab = {
+                    manager.newChild()
+                    treeOpen = false
+                    addressFocus.requestFocus()
+                },
+                onHome = {
+                    // The speed dial shows on a blank page; Back returns to the page we left.
+                    if (!blank) tab.load("about:blank")
+                    treeOpen = false
+                    focusManager.clearFocus()
+                },
+                onBack = tab::goBack,
+                onForward = tab::goForward,
+            )
+            AddressBar(
+                url = state.url.takeIf { it != "about:blank" }.orEmpty(),
+                tabId = tabId,
+                loading = state.loading,
+                secure = state.secure,
+                siteInfo = state.url.startsWith("http"),
+                blockedCount = state.blocked.values.sum(),
+                onSiteInfo = { siteInfoOpen = true },
+                isPrivate = isPrivate,
+                shield = adState.status == AdBlockStatus.Enabled && !blank,
+                shieldBadge = badges[tab].orEmpty(),
+                onShield = { adBlock.openPanel(tab) },
+                bookmarked = bookmarkTree.findByUrl(state.url) != null,
+                canBookmark = !blank,
+                onShare = { shareText(appContext, state.url, state.title) },
+                onBookmark = {
+                    val existing = bookmarkTree.findByUrl(state.url)
+                    bookmarkDraft = BookmarkDraft(
+                        title = existing?.title ?: state.title.ifEmpty { state.url },
+                        url = state.url,
+                        existingId = existing?.id,
+                    )
+                },
+                focusRequester = addressFocus,
+                engine = searchEngine,
+                onEngine = { engineOverride = it },
+                onSubmit = { text ->
+                    // On the home screen the address replaces it; on a page it opens in a new tab, so the page is not lost.
+                    resolveInput(text, searchEngine)?.let { target ->
+                        if (blank) tab.load(target) else { treeOpen = false; manager.newChild(uri = target) }
+                    }
+                    focusManager.clearFocus()
+                },
+                onStop = tab::stop,
+                onReload = tab::reload,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        // The progress bar, the tree and the undo notice overlay the page, so none of them shifts it.
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            TabView(tab, modifier = Modifier.fillMaxSize())
+            // A new tab shows the speed dial over the (empty) page; typing an address replaces it.
+            if (blank) {
+                SpeedDial(bookmarks, favicons, onOpen = tab::load, modifier = Modifier.fillMaxSize())
+            }
+            if (findOpen) {
+                FindBar(tab, findTick, onClose = { findOpen = false }, modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
+            }
+            linkPress?.let { press ->
+                LinkMenu(
+                    press = press,
+                    onOpenInNewTab = { manager.newChild(uri = press.url) },
+                    onOpenInBackgroundTab = { manager.newChild(uri = press.url, select = false) },
+                    onOpenInSplit = { manager.startSplit(manager.newChild(uri = press.url, select = false)) },
+                    onBookmark = { bookmarkDraft = BookmarkDraft(press.url, press.url, bookmarkTree.findByUrl(press.url)?.id) },
+                    onDownload = {
+                        if (downloader.saveLink(press.url, isPrivate, state.url.takeIf { it.startsWith("http") }) != null) {
+                            android.widget.Toast.makeText(appContext, "Downloading\u2026 see Downloads in the menu", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onDismiss = { linkPress = null },
+                )
+            }
+            if (historyOpen) {
+                HistoryScreen(
+                    manager = history,
+                    favicons = favicons,
+                    onOpen = { url -> historyOpen = false; tab.load(url) },
+                    onClose = { historyOpen = false },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (downloadsOpen) {
+                DownloadsScreen(downloader, isPrivate, onClose = { downloadsOpen = false }, modifier = Modifier.fillMaxSize())
+            }
+            if (settingsOpen) {
+                SettingsScreen(settingsStore, onClose = { settingsOpen = false }, modifier = Modifier.fillMaxSize())
+            }
+            if (aboutOpen) {
+                AboutScreen(engineInfo, onClose = { aboutOpen = false }, modifier = Modifier.fillMaxSize())
+            }
+            if (state.loading) {
+                LinearProgressIndicator(
+                    progress = { state.progress / 100f },
+                    modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+                )
+            }
+            if (treeOpen) {
+                TabTreePanel(
+                    tabs = tabs,
+                    manager = manager,
+                    favicons = favicons,
+                    onSelected = {
+                        focusManager.clearFocus()
+                        treeOpen = false
+                    },
+                    modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 4.dp),
+                )
+            }
+            tabs.undo?.let { notice ->
+                UndoBar(
+                    notice = notice,
+                    onUndo = manager::undo,
+                    onTimeout = manager::dismissUndo,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/** A bookmark about to be saved ([existingId] null) or edited. */
+private data class BookmarkDraft(val title: String, val url: String, val existingId: String?)
+
+/** Long-press menu for a link. */
+@Composable
+private fun LinkMenu(
+    press: LinkPress,
+    onOpenInNewTab: () -> Unit,
+    onOpenInBackgroundTab: () -> Unit,
+    onOpenInSplit: () -> Unit,
+    onBookmark: () -> Unit,
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val offset = with(density) { DpOffset(press.x.toDp(), press.y.toDp()) }
+    DropdownMenu(expanded = true, onDismissRequest = onDismiss, offset = offset) {
+        DropdownMenuItem(
+            text = { Text("Open link in new tab") },
+            onClick = { onOpenInNewTab(); onDismiss() },
+        )
+        DropdownMenuItem(
+            text = { Text("Open link in new background tab") },
+            onClick = { onOpenInBackgroundTab(); onDismiss() },
+        )
+        DropdownMenuItem(
+            text = { Text("Open link in split view") },
+            onClick = { onOpenInSplit(); onDismiss() },
+        )
+        DropdownMenuItem(
+            text = { Text("Copy link address") },
+            onClick = { copyToClipboard(context, "link", press.url); onDismiss() },
+        )
+        DropdownMenuItem(
+            text = { Text("Copy link text") },
+            enabled = press.text.isNotBlank(),
+            onClick = { copyToClipboard(context, "link text", press.text.trim()); onDismiss() },
+        )
+        DropdownMenuItem(text = { Text("Download link") }, onClick = { onDownload(); onDismiss() })
+        DropdownMenuItem(text = { Text("Bookmark link") }, onClick = { onBookmark(); onDismiss() })
+        DropdownMenuItem(text = { Text("Share link") }, onClick = { shareText(context, press.url); onDismiss() })
+    }
+}
+
+private fun copyToClipboard(context: android.content.Context, label: String, text: String) {
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+/** Opens the system share sheet with [text] (an address) and, when known, a [subject] (the page title). */
+private fun shareText(context: android.content.Context, text: String, subject: String? = null) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(android.content.Intent.EXTRA_TEXT, text)
+        .apply { subject?.takeIf { it.isNotBlank() }?.let { putExtra(android.content.Intent.EXTRA_SUBJECT, it) } }
+    try {
+        context.startActivity(android.content.Intent.createChooser(send, null))
+    } catch (_: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(context, "No app to share with", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
+private fun UndoBar(
+    notice: UndoNotice,
+    onUndo: () -> Unit,
+    onTimeout: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LaunchedEffect(notice.serial) {
+        delay(UNDO_WINDOW_MS)
+        onTimeout()
+    }
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+        modifier = modifier,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 20.dp, end = 4.dp)) {
+            Text(if (notice.closedCount == 1) "1 tab closed" else "${notice.closedCount} tabs closed")
+            TextButton(onClick = onUndo) { Text("Undo") }
+        }
+    }
+}
+
+private const val UNDO_WINDOW_MS = 8_000L
+
+@Composable
+private fun TabView(tab: BrowserTab, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    // One view per tab: key() makes a new AndroidView when the selected tab changes.
+    key(tab) {
+        val view = remember { tab.createView(context) }
+        DisposableEffect(view) { onDispose { tab.releaseView(view) } }
+        AndroidView(factory = { view }, modifier = modifier)
+    }
+}
+
+/** The main island. Buttons for features that do not exist yet are shown disabled. */
+@Composable
+private fun Pill(
+    tabCount: Int,
+    treeOpen: Boolean,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    adBlock: AdBlockState,
+    onExtensions: () -> Unit,
+    onHistory: () -> Unit,
+    splitActive: Boolean,
+    onSplit: () -> Unit,
+    onSavePdf: () -> Unit,
+    onPrint: () -> Unit,
+    onFind: () -> Unit,
+    onScreenshot: () -> Unit,
+    translation: TranslationStatus,
+    onTranslate: () -> Unit,
+    userAgentLabel: String,
+    onUserAgent: () -> Unit,
+    onDownloads: () -> Unit,
+    onExit: () -> Unit,
+    onAbout: () -> Unit,
+    onSettings: () -> Unit,
+    closedCount: Int,
+    onClosedTabs: () -> Unit,
+    onSetAdBlock: (Boolean) -> Unit,
+    isPrivate: Boolean,
+    onTogglePrivate: () -> Unit,
+    onClosePrivate: () -> Unit,
+    onToggleTree: () -> Unit,
+    onNewTab: () -> Unit,
+    onHome: () -> Unit,
+    onBack: () -> Unit,
+    onForward: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = if (isPrivate) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surface,
+        tonalElevation = 6.dp,
+        shadowElevation = 4.dp,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+            // [n]: expands the tab tree
+            IconButton(onClick = onToggleTree) {
+                val color = if (treeOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(26.dp).border(2.dp, color, RoundedCornerShape(7.dp)),
+                ) {
+                    Text(
+                        text = tabCount.toString(),
+                        color = color,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                    )
+                }
+            }
+            // +: new child of the current tab, with the address bar focused
+            IconButton(onClick = onNewTab) { Icon(Icons.Default.Add, contentDescription = "New tab") }
+            // Ghost: grey = classic tabs are shown, white = private tabs are shown
+            IconButton(onClick = onTogglePrivate) {
+                GhostGlyph(
+                    color = if (isPrivate) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            // Home: the speed dial (bookmark page), in the current tab
+            IconButton(onClick = onHome) { Icon(Icons.Default.Home, contentDescription = "Home") }
+            var menuOpen by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Tab menu")
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Back") },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) },
+                        enabled = canGoBack,
+                        onClick = { menuOpen = false; onBack() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Forward") },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) },
+                        enabled = canGoForward,
+                        onClick = { menuOpen = false; onForward() },
+                    )
+                    when (adBlock.status) {
+                        AdBlockStatus.Enabled -> DropdownMenuItem(
+                            text = { Text("uBlock Origin: on (turn off)") },
+                            leadingIcon = { ShieldGlyph(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp)) },
+                            onClick = { menuOpen = false; onSetAdBlock(false) },
+                        )
+                        AdBlockStatus.Disabled -> DropdownMenuItem(
+                            text = { Text("uBlock Origin: off (turn on)") },
+                            leadingIcon = { ShieldGlyph(color = LocalContentColor.current.copy(alpha = 0.5f), modifier = Modifier.size(24.dp)) },
+                            onClick = { menuOpen = false; onSetAdBlock(true) },
+                        )
+                        else -> {}
+                    }
+                    if (isPrivate) {
+                        DropdownMenuItem(
+                            text = { Text("Close all private tabs") },
+                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                            onClick = { menuOpen = false; onClosePrivate() },
+                        )
+                    }
+                    if (!isPrivate) {
+                        DropdownMenuItem(
+                            text = { Text("Recently closed tabs\u2026") },
+                            leadingIcon = { RestoreIcon() },
+                            enabled = closedCount > 0,
+                            onClick = { menuOpen = false; onClosedTabs() },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("History") },
+                        leadingIcon = { HistoryIcon() },
+                        onClick = { menuOpen = false; onHistory() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Find in page") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        onClick = { menuOpen = false; onFind() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (splitActive) "Close split view" else "Split view") },
+                        leadingIcon = { SplitIcon() },
+                        onClick = { menuOpen = false; onSplit() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Save as PDF") },
+                        leadingIcon = { PdfIcon() },
+                        onClick = { menuOpen = false; onSavePdf() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Print\u2026") },
+                        leadingIcon = { PrintIcon() },
+                        onClick = { menuOpen = false; onPrint() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Screenshot") },
+                        leadingIcon = { ScreenshotIcon() },
+                        onClick = { menuOpen = false; onScreenshot() },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                when (translation) {
+                                    TranslationStatus.Translated -> "Show original"
+                                    TranslationStatus.Translating -> "Translating\u2026"
+                                    TranslationStatus.Failed -> "Translate this page\u2026"
+                                    TranslationStatus.Idle -> "Translate this page\u2026"
+                                },
+                            )
+                        },
+                        leadingIcon = { TranslateIcon() },
+                        enabled = translation != TranslationStatus.Translating,
+                        onClick = { menuOpen = false; onTranslate() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("User agent: $userAgentLabel\u2026") },
+                        leadingIcon = { UserAgentIcon() },
+                        onClick = { menuOpen = false; onUserAgent() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Downloads") },
+                        leadingIcon = { DownloadIcon() },
+                        onClick = { menuOpen = false; onDownloads() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Extensions\u2026") },
+                        leadingIcon = { ExtensionsIcon() },
+                        onClick = { menuOpen = false; onExtensions() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Settings") },
+                        leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                        onClick = { menuOpen = false; onSettings() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("About") },
+                        leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+                        onClick = { menuOpen = false; onAbout() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Exit") },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null) },
+                        onClick = { menuOpen = false; onExit() },
+                    )
+                }
+            }
+            IconButton(onClick = onSettings) {
+                Icon(Icons.Default.Settings, contentDescription = "Settings")
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddressBar(
+    url: String,
+    tabId: String,
+    loading: Boolean,
+    secure: Boolean,
+    siteInfo: Boolean,
+    blockedCount: Int,
+    onSiteInfo: () -> Unit,
+    isPrivate: Boolean,
+    shield: Boolean,
+    shieldBadge: String,
+    onShield: () -> Unit,
+    engine: SearchEngine,
+    onEngine: (SearchEngine) -> Unit,
+    bookmarked: Boolean,
+    canBookmark: Boolean,
+    onBookmark: () -> Unit,
+    onShare: () -> Unit,
+    focusRequester: FocusRequester,
+    onSubmit: (String) -> Unit,
+    onStop: () -> Unit,
+    onReload: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val text = rememberTextFieldState(url)
+    // Tapping the bar to focus it selects the whole URL. The tap itself places the cursor a moment
+    // after focus arrives, so select once that has happened; later taps move the cursor as usual.
+    LaunchedEffect(focused) {
+        if (focused) {
+            delay(100)
+            text.edit { selectAll() }
+        }
+    }
+    // Follow the page while the user is not editing.
+    LaunchedEffect(url, focused) { if (!focused) text.setTextAndPlaceCursorAtEnd(url) }
+    // Switching tabs always shows the new tab's address, even while the bar has focus.
+    LaunchedEffect(tabId) { text.setTextAndPlaceCursorAtEnd(url) }
+
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = if (isPrivate) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surface,
+        tonalElevation = 6.dp,
+        shadowElevation = 4.dp,
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp),
+        ) {
+            // The search engine: tap to pick another one for this tab.
+            var engineMenu by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { engineMenu = true }) { EngineGlyph(engine) }
+                DropdownMenu(expanded = engineMenu, onDismissRequest = { engineMenu = false }) {
+                    for (e in SearchEngine.entries) {
+                        DropdownMenuItem(
+                            text = { Text(e.label) },
+                            leadingIcon = { EngineGlyph(e) },
+                            trailingIcon = { if (e == engine) Text("\u2713") },
+                            onClick = { engineMenu = false; onEngine(e) },
+                        )
+                    }
+                }
+            }
+            // uBlock Origin for this site: opens its panel; the badge is the number of blocked requests.
+            if (shield) {
+                IconButton(onClick = onShield) {
+                    Box(contentAlignment = Alignment.Center) {
+                        ShieldGlyph(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                        if (shieldBadge.isNotEmpty()) {
+                            Text(
+                                text = shieldBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            // The lock (or a warning when the page is not secure): tap for the connection, tracking and certificate.
+            if (siteInfo) {
+                Text(
+                    text = (if (secure) "🔒" else "⚠") + if (blockedCount > 0) " $blockedCount" else "",
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.clickable(onClick = onSiteInfo).padding(horizontal = 6.dp, vertical = 8.dp),
+                )
+            }
+            BasicTextField(
+                state = text,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                onKeyboardAction = KeyboardActionHandler { onSubmit(text.text.toString()) },
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 14.dp)
+                    .focusRequester(focusRequester)
+                    .onFocusChanged {
+                        focused = it.isFocused
+                    },
+            )
+            // x stops a load; the same button refreshes once loaded
+            if (loading) {
+                IconButton(onClick = onStop) { Icon(Icons.Default.Close, contentDescription = "Stop") }
+            } else {
+                IconButton(onClick = onReload) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
+            }
+            IconButton(onClick = onBookmark, enabled = canBookmark) {
+                // Empty star: not saved yet. Full star: already a bookmark.
+                StarGlyph(
+                    filled = bookmarked,
+                    color = if (bookmarked) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            IconButton(onClick = onShare, enabled = canBookmark) {
+                ShareGlyph(
+                    color = if (canBookmark) LocalContentColor.current else LocalContentColor.current.copy(alpha = 0.38f),
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+    }
+}
+
+/** The share symbol: three dots joined by two lines. Drawn here, no icon library needed. */
+@Composable
+private fun ShareGlyph(color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val top = androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.2f)
+        val mid = androidx.compose.ui.geometry.Offset(w * 0.22f, h * 0.5f)
+        val bottom = androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.8f)
+        val stroke = 1.6.dp.toPx()
+        drawLine(color, mid, top, strokeWidth = stroke)
+        drawLine(color, mid, bottom, strokeWidth = stroke)
+        for (p in listOf(top, mid, bottom)) drawCircle(color, radius = w * 0.13f, center = p)
+    }
+}
+
+/** A five-point star, filled or just its outline. Drawn here so "empty" and "full" are unmistakable. */
+@Composable
+private fun StarGlyph(filled: Boolean, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val c = center
+        val outer = size.minDimension / 2f
+        val inner = outer * 0.42f
+        val path = androidx.compose.ui.graphics.Path()
+        for (i in 0 until 10) {
+            val r = if (i % 2 == 0) outer else inner
+            val angle = Math.toRadians(-90.0 + i * 36.0)
+            val x = c.x + (r * Math.cos(angle)).toFloat()
+            val y = c.y + (r * Math.sin(angle)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        if (filled) {
+            drawPath(path, color)
+        } else {
+            drawPath(
+                path,
+                color,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = 2.dp.toPx(),
+                    join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                ),
+            )
+        }
+    }
+}
+
+/** A shield outline with a tick-less body: uBlock Origin's button. Drawn here, no icon library needed. */
+@Composable
+private fun ShieldGlyph(color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.5f, h * 0.04f)
+            lineTo(w * 0.92f, h * 0.2f)
+            lineTo(w * 0.92f, h * 0.52f)
+            cubicTo(w * 0.92f, h * 0.76f, w * 0.7f, h * 0.9f, w * 0.5f, h * 0.98f)
+            cubicTo(w * 0.3f, h * 0.9f, w * 0.08f, h * 0.76f, w * 0.08f, h * 0.52f)
+            lineTo(w * 0.08f, h * 0.2f)
+            close()
+        }
+        drawPath(path, color)
+    }
+}
+
+/** A ghost: the private tabs button. Drawn here, no icon library needed. */
+@Composable
+private fun GhostGlyph(color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(
+        modifier.graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen),
+    ) {
+        val w = size.width
+        val h = size.height
+        val body = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.14f, h * 0.45f)
+            arcTo(androidx.compose.ui.geometry.Rect(w * 0.14f, h * 0.06f, w * 0.86f, h * 0.84f), 180f, 180f, false)
+            lineTo(w * 0.86f, h * 0.94f)
+            lineTo(w * 0.70f, h * 0.82f)
+            lineTo(w * 0.50f, h * 0.94f)
+            lineTo(w * 0.30f, h * 0.82f)
+            lineTo(w * 0.14f, h * 0.94f)
+            close()
+        }
+        drawPath(body, color)
+        // Eyes cut out of the body.
+        for (x in listOf(0.38f, 0.62f)) {
+            drawCircle(
+                androidx.compose.ui.graphics.Color.Transparent,
+                radius = w * 0.07f,
+                center = androidx.compose.ui.geometry.Offset(w * x, h * 0.40f),
+                blendMode = androidx.compose.ui.graphics.BlendMode.Clear,
+            )
+        }
+    }
+}
+
+/** A round badge with the engine's initial: the engine's own logo is not ours to copy. */
+@Composable
+private fun EngineGlyph(engine: SearchEngine) {
+    val color = when (engine) {
+        SearchEngine.Google -> Color(0xFF668BA6)
+        SearchEngine.DuckDuckGo -> Color(0xFFAC5E5E)
+    }
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(24.dp).background(color, CircleShape)) {
+        Text(engine.label.first().toString(), color = Color(0xFFE9F1F2), style = MaterialTheme.typography.labelLarge)
+    }
+}

@@ -1,0 +1,179 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package org.epicormick.browser.engine
+
+import android.content.Context
+import android.view.View
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * What a tab tells websites about itself: [desktop] picks the desktop or mobile version of the engine's own
+ * user agent and viewport, and [override] (when not null) replaces the user agent string altogether.
+ */
+data class UserAgentSpec(val desktop: Boolean = true, val override: String? = null)
+
+/** How much of the web's tracking the engine blocks (Firefox's Enhanced Tracking Protection). */
+enum class TrackingProtection { Off, Standard, Strict }
+
+/** What was blocked on a page, grouped the way Firefox groups it. */
+enum class BlockCategory(val label: String) {
+    Ads("Ad trackers"),
+    Analytics("Analytics trackers"),
+    Social("Social trackers"),
+    Content("Content trackers"),
+    Cryptominers("Cryptominers"),
+    Fingerprinters("Fingerprinters"),
+    EmailTrackers("Email trackers"),
+    Cookies("Cross-site cookies"),
+    SafeBrowsing("Harmful content"),
+}
+
+/** The certificate of a secure page, parsed. Dates are epoch milliseconds; fingerprints are hex with colons. */
+data class CertificateInfo(
+    val subject: String,
+    val issuer: String,
+    val notBefore: Long,
+    val notAfter: Long,
+    val serialNumber: String,
+    val sha256: String,
+    val sha1: String,
+    val signatureAlgorithm: String,
+    val publicKey: String,
+    val altNames: List<String>,
+)
+
+/** Result of a find in page: the [current] match (1-based, 0 if none) out of [total]. */
+data class FindResult(val current: Int, val total: Int)
+
+/** Where page translation stands for a tab. */
+enum class TranslationStatus { Idle, Translating, Translated, Failed }
+
+/** What the UI needs to know about a tab. Nothing here is engine specific. */
+data class TabState(
+    val url: String = "",
+    val title: String = "",
+    val loading: Boolean = false,
+    /** 0..100 while [loading]. */
+    val progress: Int = 0,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+    val secure: Boolean = false,
+    /** How the tab presents itself to websites. */
+    val userAgent: UserAgentSpec = UserAgentSpec(),
+    /** The page's certificate, when it was loaded over a secure connection. */
+    val certificate: CertificateInfo? = null,
+    /** The certificate was checked against a trusted authority. */
+    val verified: Boolean = false,
+    /** The secure page loads some content over plain http. */
+    val mixedContent: Boolean = false,
+    /** Number of items blocked on this page, by category. */
+    val blocked: Map<BlockCategory, Int> = emptyMap(),
+    val translation: TranslationStatus = TranslationStatus.Idle,
+    /** Language tag of the page as the engine detected it, if it did (e.g. "de"). */
+    val pageLanguage: String? = null,
+)
+
+/** A long press on a link: its URL, the text of the link (may be empty) and where on the view it happened. */
+data class LinkPress(val url: String, val x: Int, val y: Int, val text: String = "")
+
+/** Which engine the browser is built on: its [version] (e.g. "161.0") and [buildId] (a yyyyMMddHHmmss stamp). */
+data class EngineInfo(val name: String, val version: String, val buildId: String)
+
+/** One browsing session. */
+interface BrowserTab {
+    val state: StateFlow<TabState>
+
+    /** Called when the page offers a file to download (a download link, or a type the browser cannot show). */
+    var onDownload: ((DownloadRequest) -> Unit)?
+
+    /**
+     * Called when the page asks for a new window (target=_blank, window.open) with the URL to open (empty for a
+     * blank window the page will fill itself). Answer with a tab made by [BrowserEngine.createTab] with
+     * `popup = true`: the engine loads the page into it and gives the page a real window to script against
+     * (a null answer refuses the window; the URL, if any, then loads in this tab).
+     */
+    var onNewWindow: ((url: String) -> BrowserTab?)?
+
+    /** Called when the page closes its own window (window.close()). */
+    var onCloseRequested: (() -> Unit)?
+
+    /** Called when the user long-presses a link. Positions are in pixels, relative to the tab's view. */
+    var onLinkLongPress: ((LinkPress) -> Unit)?
+
+    /** The user agent string the tab really sends, as the engine builds it. [onResult] is null if it cannot be read. */
+    fun readUserAgent(onResult: (String?) -> Unit)
+
+    /** Changes how the tab presents itself to websites and reloads the page. */
+    fun setUserAgent(spec: UserAgentSpec)
+
+    /** The languages pages can be translated from and to, as (code, display name) pairs. [onResult] is null if the engine cannot say. */
+    fun translationLanguages(onResult: (Pair<List<Pair<String, String>>, List<Pair<String, String>>>?) -> Unit) = onResult(null)
+
+    /** Translates the page from language [from] to [to] (language codes). The state's [TabState.translation] follows the progress. */
+    fun translate(from: String, to: String) {}
+
+    /** Shows the page untranslated again. */
+    fun restoreOriginal() {}
+
+    /** Captures the whole page (not just what is on screen) as a bitmap. Needs the tab's view to be showing. [onResult] is null on failure. */
+    fun captureFullPage(onResult: (android.graphics.Bitmap?) -> Unit) = onResult(null)
+
+    /** The page rendered as a PDF. [onResult] gets the PDF's bytes as a stream (read it off the main thread), or null on failure. */
+    fun saveAsPdf(onResult: (java.io.InputStream?) -> Unit) = onResult(null)
+
+    /** Finds [text] in the page, highlighting every match, and moves to the next ([forward]) or previous one. [onResult] is null on failure. */
+    fun find(text: String, forward: Boolean, onResult: (FindResult?) -> Unit) = onResult(null)
+
+    /** Removes the find highlights. */
+    fun clearFind() {}
+
+    fun load(uri: String)
+    fun reload()
+    fun stop()
+    fun goBack()
+    fun goForward()
+
+    /** A view that renders this tab. Call [releaseView] when it leaves the screen. */
+    fun createView(context: Context): View
+    fun releaseView(view: View)
+
+    /** Closes the session. Safe to call while a view is attached: the view is released first. */
+    fun close()
+}
+
+/** Creates tabs. The Gecko implementation lives in [GeckoBrowserEngine]. */
+interface BrowserEngine {
+    /** A new tab. A [private] tab keeps no cookies, cache or history once it is closed. Its [userAgent] is how it presents itself to websites. A [popup] tab is the window a page just asked for: it
+     * is only valid as the answer to that request and must not be given an address of its own. */
+    fun createTab(
+        initialUri: String? = null,
+        private: Boolean = false,
+        userAgent: UserAgentSpec = UserAgentSpec(),
+        popup: Boolean = false,
+    ): BrowserTab
+
+    /**
+     * Fetches [url] the way a tab would (same cookies; a [private] fetch shares none with classic tabs) and
+     * hands back the response as a download. [onResult] is called on the main thread.
+     */
+    fun fetch(url: String, private: Boolean, referrer: String?, onResult: (Result<DownloadRequest>) -> Unit) {
+        onResult(Result.failure(UnsupportedOperationException("fetching is not supported")))
+    }
+
+    /**
+     * Sites the user gave a user agent of their own: [rule] says which one a page address should get (null =
+     * none). Tabs apply it before they load an address, and when a page of such a site is reached by a link.
+     */
+    fun setUserAgentRule(rule: ((url: String) -> UserAgentSpec?)?) {}
+
+    /** Sets the tracking protection level for every tab. Open pages need a reload to feel it. */
+    fun setTrackingProtection(level: TrackingProtection) {}
+
+    /** The engine's name, version and build stamp, for the About page. */
+    val info: EngineInfo get() = EngineInfo("unknown", "", "")
+
+    /** uBlock Origin. Engines without extension support keep the default, which does nothing. */
+    val adBlock: AdBlocker get() = NoAdBlocker
+}

@@ -1,0 +1,67 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package org.epicormick.browser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AppSettingsTest {
+    private class MapBacking(val map: MutableMap<String, Any> = HashMap()) : SettingsBacking {
+        override fun getString(key: String) = map[key] as String?
+        override fun getBoolean(key: String, default: Boolean) = map[key] as Boolean? ?: default
+        override fun put(key: String, value: String?) { if (value == null) map.remove(key) else map[key] = value }
+        override fun put(key: String, value: Boolean) { map[key] = value }
+    }
+
+    @Test fun `defaults`() {
+        val s = SettingsStore(MapBacking()).settings.value
+        assertEquals(SearchEngine.Google, s.searchEngine)
+        assertEquals(SearchEngine.DuckDuckGo, s.privateSearchEngine)
+        assertNull(s.downloadFolder)
+        assertTrue(s.askBeforeDownload)
+        assertTrue(s.requirePrivateLock)
+        assertTrue(s.desktopSite)
+    }
+
+    @Test fun `changes are saved and read back by the next store`() {
+        val backing = MapBacking()
+        val store = SettingsStore(backing)
+        store.setSearchEngine(SearchEngine.Google)
+        store.setDownloadFolder("content://tree/x")
+        store.setAskBeforeDownload(false)
+        store.setRequirePrivateLock(false)
+        store.setDesktopSite(false)
+        assertEquals(SearchEngine.Google, store.settings.value.searchEngine)
+        val again = SettingsStore(backing).settings.value
+        assertEquals(SearchEngine.Google, again.searchEngine)
+        assertEquals("content://tree/x", again.downloadFolder)
+        assertEquals(false, again.askBeforeDownload)
+        assertEquals(false, again.requirePrivateLock)
+        assertEquals(false, again.desktopSite)
+    }
+
+    @Test fun `resetting the folder goes back to the default`() {
+        val backing = MapBacking()
+        val store = SettingsStore(backing)
+        store.setDownloadFolder("content://tree/x")
+        store.setDownloadFolder(null)
+        assertNull(SettingsStore(backing).settings.value.downloadFolder)
+    }
+
+    @Test fun `an unknown saved engine falls back`() {
+        val s = SettingsStore(MapBacking(mutableMapOf("search_engine" to "Bing"))).settings.value
+        assertEquals(SearchEngine.Google, s.searchEngine)
+    }
+
+    @Test fun `the private engine is saved separately`() {
+        val backing = MapBacking()
+        val store = SettingsStore(backing)
+        store.setPrivateSearchEngine(SearchEngine.Google)
+        assertEquals(SearchEngine.Google, SettingsStore(backing).settings.value.privateSearchEngine)
+        assertEquals(SearchEngine.Google, SettingsStore(backing).settings.value.searchEngine) // the standard one is still its default
+    }
+}

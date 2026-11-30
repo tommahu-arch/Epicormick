@@ -1,0 +1,14 @@
+*.iml
+.gradle/
+.kotlin/
+/local.properties
+/.idea/
+build/
+*.apk
+*.aab
+output-metadata.json
+# Release signing: never commit
+keystore.properties
+*.jks
+*.keystore
+/local/

@@ -1,0 +1,94 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package org.epicormick.browser
+
+import android.app.Application
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import org.epicormick.browser.engine.BrowserEngine
+import org.epicormick.browser.engine.GeckoBrowserEngine
+
+class EpicormickApp : Application() {
+    val engine: BrowserEngine by lazy {
+        GeckoBrowserEngine(this).also { it.setUserAgentRule { url -> siteAgents.specFor(url) } }
+    }
+
+    /** Sites for which the user chose and remembered a user agent. */
+    val siteAgents: SiteAgents by lazy { SiteAgents(FileSiteAgentStorage(File(filesDir, "useragents.txt"))) }
+
+    /** Lives as long as the process, so the tabs survive the activity being closed and reopened. */
+    val tabs: TabManager by lazy {
+        TabManager(
+            engine = engine,
+            storage = JsonSessionStorage(File(filesDir, "session.json")),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            homeUrl = HOME_URL,
+            desktopDefault = { settings.settings.value.desktopSite },
+        ).also {
+            it.onVisit = { url, title -> history.visit(url, title) }
+            it.onTitle = { url, title -> history.titled(url, title) }
+            it.onDownload = { request -> downloader.offer(request) }
+        }
+    }
+
+    /** Classic and private tabs. Private tabs are made on demand, with no storage and no history. */
+    val spaces: TabSpaces by lazy {
+        TabSpaces(
+            classic = tabs,
+            newPrivate = {
+                TabManager(
+                    engine = engine,
+                    storage = NoSessionStorage,
+                    scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+                    homeUrl = "about:blank",
+                    privateMode = true,
+                    desktopDefault = { settings.settings.value.desktopSite },
+                ).also { it.onDownload = { request -> downloader.offer(request) } }
+            },
+        ).also { it.onPrivateClosed = { downloader.forgetPrivate() } }
+    }
+
+    /** Fingerprint (or screen lock) before the private tabs are shown. */
+    val privateLock = PrivateLock()
+
+    val settings: SettingsStore by lazy {
+        SettingsStore(PrefsBacking(getSharedPreferences("epicormick", MODE_PRIVATE)))
+    }
+
+    val downloader: Downloader by lazy {
+        Downloader(
+            engine = engine,
+            settings = settings,
+            sink = AndroidDownloadSink(this),
+            storage = FileDownloadStorage(File(filesDir, "downloads.txt")),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            extensionFor = { mime -> android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) },
+        )
+    }
+
+    val history: HistoryManager by lazy {
+        HistoryManager(
+            storage = FileHistoryStorage(File(filesDir, "history.txt")),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        )
+    }
+
+    val bookmarks: BookmarkManager by lazy {
+        BookmarkManager(
+            storage = FileBookmarkStorage(File(filesDir, "bookmarks.txt")),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        )
+    }
+
+    val favicons: FaviconStore by lazy {
+        FaviconStore(File(cacheDir, "favicons"), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+    }
+
+    private companion object {
+        const val HOME_URL = "https://duckduckgo.com"
+    }
+}

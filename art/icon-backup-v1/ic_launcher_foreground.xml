@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- A trunk with one new shoot growing from its side. -->
+    <path
+        android:fillColor="#E8F0E0"
+        android:pathData="M50,84 L50,40 L58,40 L58,84 Z" />
+    <path
+        android:fillColor="#9CCB6B"
+        android:pathData="M58,56 C68,56 76,48 76,36 C64,36 58,44 58,56 Z" />
+</vector>
