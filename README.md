@@ -42,6 +42,11 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.2
+
+- New: **Close all other tabs** in a tab's long-press menu (locked tabs survive; undoable).
+- Everything listed as untested in 0.0.1 is still untested by hand.
+
 ### 0.0.1 (first release)
 
 First public build. Everything above is in, with these caveats:
