@@ -135,7 +135,7 @@ Project code is MPL-2.0 (decided). The rest of this section is **(proposed)**.
 ## Releases (GitHub)
 
 Same flow as Kilonova and Adripio: build and sign locally, test by hand on the tablet, then publish.
-Releases: `gh release create` on the GitHub repo (name and visibility not yet decided, see below).
+Releases: `gh release create` on the GitHub repo (public repo `tommahu-arch/Epicormick`).
 
 - Version lives in `app/build.gradle.kts`: `versionName` (0.0.N) and `versionCode`. `versionCode` only goes up.
 - Signing: key `~/.android/epicormick-release.jks`, alias `epicormick`, passwords in the gitignored
@@ -165,15 +165,50 @@ Install with `adb install -r --user 0 <apk>` (`--user 0` avoids One UI's Dual Me
 
 ## Status
 
-Build step 1 in progress: GeckoView page with pill and address bar (single tab). v0.0.1 debug-tested on the
-tablet (2026-11-29): URL and search entry, back/forward, stop/reload, rotation, and back at the first page
-closes the app (hand-confirmed by Thomas, along with reload).
-The pill's `[n]`, gear and the bookmark button are disabled placeholders; `+` only focuses the address bar.
+**v0.0.1 published (2026-11-30)**: https://github.com/tommahu-arch/Epicormick/releases/tag/v0.0.1 (public repo
+`tommahu-arch/Epicormick`, `main` + annotated tag `v0.0.1`, signed APK attached, certificate checked). It went out
+before a full hand test on the tablet, at Thomas's request; the README changelog lists what was and was not tried.
+The release APK is installed on the tablet (replaces the debug build in place: same package and key).
 
-Fixed after that test and re-checked on the tablet: the address bar reverts to the committed URL after Stop,
-the progress bar overlays the page, and `+` selects the whole URL. A plain tap on the address bar places the
-cursor so you can type (hand-confirmed); long press selects the whole URL. A manual launch brings the app to
-the front (hand-confirmed), so the earlier launch-to-home was an adb artefact.
+Built beyond the original build order (all in `:app` unless noted):
+- Tab tree (`:core-tree`, unit tested) with persistence, `TabManager`, tree panel (select, fold, close, lock,
+  long-press menu, undo bar, drag grip, recently closed tabs, magnifier filter by title/address). Not built:
+  mind-map drawing, pan/zoom, long-press `+` for a new root.
+- Private tabs (ghost button, fingerprint/screen lock, own space, nothing persisted), speed dial, bookmarks,
+  history, downloads, user agent (per tab and per site), extensions dialog, uBlock Origin (installed from AMO).
+- Split view: `TabManager.split` (first/second tab, ratio, focus = `selectedId`), `BrowserPane` per pane with its
+  own pill and address bar, `SplitLayout` with draggable separator (portrait: horizontal, landscape: vertical,
+  follows device rotation). Rules unit tested (`TabManagerTest`). One back handler asks the focused pane.
+- Menu (⋮): find in page (also Ctrl+F, taken in `MainActivity.dispatchKeyEvent`), translate (GeckoView
+  `SessionTranslation`, from/to dialog), save as PDF (`page-YYYYMMDD_HHmmss-domain.pdf`), print (PDF through
+  Android's print dialog), screenshot (`captureFullPage`, `capture-YYYYMMDD_hhmmss-domain.png`), split view.
+- Tracking protection: Settings off/standard/strict (default standard), applied from `MainActivity`; the lock in
+  the address bar opens a panel with connection, blocked counts by category and the parsed certificate.
+- Search: engine badge in the address bar switches the engine for that tab (not saved); Settings has a default for
+  standard tabs (Google) and one for private tabs (DuckDuckGo). Address bar input opens in a new child tab when
+  a page is showing (searches included), and replaces the tab only on the home screen.
+- Links from other apps: `http`/`https` intent filter, `singleTask`; opens in the blank tab if on the home
+  screen, else a new top-level classic tab (private tabs are hidden first). Settings > Default browser shows the
+  current default and opens Android's default apps screen (an app cannot set it itself).
+- Icon: `art/icon_app.png`, drawn by `art/make_icon.py` on Kilonova's frame (1024 px, rounded square 28..996,
+  14 px outline) in the Dematerialis palette; shipped as PNG mipmaps (no adaptive/themed icon). The previous
+  adaptive icon is in `art/icon-backup-v1/`.
+- Favicons: GeckoView has no favicon callback, so `FaviconStore` fetches `https://<host>/favicon.ico` itself
+  (same host, no cookies, 256 KB cap, cached in cacheDir) after a page loads. Sites that only declare icons in
+  `<link>` tags show a letter.
+
+Checked by hand on the tablet: URL and search entry, back/forward, stop/reload, rotation, back at the first page
+closes the app, favicons, tree panel, drag onto a node, address bar tap/selection, launch. A link launched over
+`adb` brought the app to the front (what it opened was not looked at).
+**Not yet tried by hand** (built, unit-tested where there are rules): split view (touch-to-focus on the page is the
+riskiest part; fit of the full pill in a half pane), find, translate (models may not work in this embedding),
+PDF, print, screenshot (long pages), tracking panel and counters, engine switching, new-tab-on-submit, link
+handling from other apps, tab filter, the new icon, lock / close branch / close others / undo bar / restore after
+process death (not re-checked since the later changes).
+
+Known gaps and ideas: no per-site tracking-protection exception (no API found in GeckoView 161); translate
+target is always the device language; the themed (monochrome) icon is gone; lint still reports warnings (old
+target API, KTX hints), no errors.
 
 Testing over adb: guard every `input` call. Check that the resumed activity is `org.epicormick.browser`,
 that `dumpsys power` says `mWakefulness=Awake`, and that `dumpsys window` has no `isKeyguardShowing=true`
@@ -181,16 +216,6 @@ that `dumpsys power` says `mWakefulness=Awake`, and that `dumpsys window` has no
 guard that only checked the activity let input go to a locked, dozing screen. Never try to unlock the
 tablet; ask Thomas to.
 
-Build steps 2 and 3 done in minimal form: tree model with persistence (`:core-tree`, unit tested),
-`TabManager`, and a list-style tree panel (select, fold, close, lock, long-press menu, undo bar, drag
-grip to move). Checked on the tablet: several tabs, tree panel, favicons, drag onto a node, a tap on the
-address bar selects the whole URL. Not yet checked on the tablet: lock, close branch/others, undo bar,
-restore after process death. Not built: mind-map drawing, pan/zoom, long-press `+` for a new root.
-Favicons: GeckoView has no favicon callback, so `FaviconStore` fetches `https://<host>/favicon.ico`
-itself (same host, no cookies, 256 KB cap, cached in cacheDir) after a page loads. Sites that only
-declare icons in `<link>` tags show a letter.
+## To confirm
 
-## To confirm before first release
-
-- GitHub repository name and visibility
 - All items marked **(proposed)**
