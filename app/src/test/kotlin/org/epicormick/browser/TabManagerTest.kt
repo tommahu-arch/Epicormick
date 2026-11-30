@@ -665,6 +665,21 @@ class TabManagerTest {
         assertEquals("t1(t2,t3),t4", m.shape())
     }
 
+    @Test fun closeAllOtherTabsKeepsOnlyTheTabAndLockedOnesAndCanBeUndone() {
+        val m = manager()
+        m.newChild()              // t2
+        m.select("t1")
+        m.newChild("t1")          // t3
+        m.newRoot()               // t4
+        m.setLocked("t3", true)
+        m.select("t2")
+        assertTrue(m.closeAllOtherTabs("t2"))
+        assertEquals("t2,t3", m.shape())
+        assertEquals("t2", m.selected)
+        m.undo()
+        assertEquals("t1(t2,t3),t4", m.shape())
+    }
+
     @Test fun lockedTabsSurviveCloseOthers() {
         val m = manager()
         m.newRoot()      // t2

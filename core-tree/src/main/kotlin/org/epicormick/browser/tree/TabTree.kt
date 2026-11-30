@@ -123,6 +123,18 @@ class TabTree private constructor(private val byId: Map<String, TabNode>) {
         return CloseResult(result.tree.move(keepId, null, 0) ?: result.tree, closed)
     }
 
+    /**
+     * "Close all other tabs": every tab but [keepId] closes, children included, except locked ones, which stay
+     * (see class doc). Unlike [closeOthers], [keepId] keeps its place in the tree.
+     * If nothing would close, the tree is left as it is.
+     */
+    fun closeAllOtherTabs(keepId: String): CloseResult {
+        if (keepId !in byId) return CloseResult(this, emptySet())
+        val closed = byId.values.filter { it.id != keepId && !it.locked }.map { it.id }.toSet()
+        if (closed.isEmpty()) return CloseResult(this, emptySet())
+        return remove(closed)
+    }
+
     fun setLocked(id: String, locked: Boolean): TabTree = update(id) { it.copy(locked = locked) }
 
     /** Locks or unlocks [id] and all its descendants. */

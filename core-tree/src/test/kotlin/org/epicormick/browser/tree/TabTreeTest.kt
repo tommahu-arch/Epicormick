@@ -182,6 +182,37 @@ class TabTreeTest {
         assertEquals("d,a", shape(r.tree))
     }
 
+    // ---- close all other tabs
+
+    @Test fun closeAllOtherTabsLeavesOnlyTheTabEvenIfItHasChildren() {
+        val r = sample().closeAllOtherTabs("b")
+        assertEquals(setOf("a", "c", "d", "e", "f"), r.closed)
+        assertEquals("b", shape(r.tree))
+    }
+
+    @Test fun closeAllOtherTabsKeepsLockedTabsAndMovesThemToTheNearestRemainingAncestor() {
+        // lock d (under b) and f (top level); keep b: a, c, e close; b is now top level (its parent a closed)
+        val t = sample().setLocked("d", true).setLocked("f", true)
+        val r = t.closeAllOtherTabs("b")
+        assertEquals(setOf("a", "c", "e"), r.closed)
+        assertEquals("b(d),f", shape(r.tree))
+    }
+
+    @Test fun closeAllOtherTabsKeepsALockedAncestorAndTheTabStaysUnderIt() {
+        val t = sample().setLocked("a", true)
+        val r = t.closeAllOtherTabs("d")
+        assertEquals(setOf("b", "c", "e", "f"), r.closed)
+        assertEquals("a(d)", shape(r.tree))
+    }
+
+    @Test fun closeAllOtherTabsWithNothingToCloseDoesNothing() {
+        val only = tree("a:-")
+        assertTrue(only.closeAllOtherTabs("a").closed.isEmpty())
+        assertTrue(sample().closeAllOtherTabs("zzz").closed.isEmpty())
+        val allLocked = sample().setBranchLocked("a", true).setLocked("f", true)
+        assertTrue(allLocked.closeAllOtherTabs("a").closed.isEmpty())
+    }
+
     @Test fun closeOthersUnknownIdDoesNothing() {
         assertTrue(sample().closeOthers("zzz").closed.isEmpty())
     }

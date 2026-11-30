@@ -290,6 +290,9 @@ class TabManager(
 
     fun closeBranch(id: String): Boolean = applyClose(history.tree.closeBranch(id), undoable = true)
 
+    /** "Close all other tabs": only [keepId] stays (and locked tabs). */
+    fun closeAllOtherTabs(keepId: String): Boolean = applyClose(history.tree.closeAllOtherTabs(keepId), undoable = true)
+
     /** "Close all other branches": [keepId] and its descendants become the first top-level branch. */
     fun closeOthers(keepId: String): Boolean = applyClose(history.tree.closeOthers(keepId), undoable = true)
 

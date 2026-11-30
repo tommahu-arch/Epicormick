@@ -286,6 +286,7 @@ fun TabTreePanel(
                         item("Close tab", enabled = !node.locked) { manager.closeTab(node.id) }
                         item("Close branch") { manager.closeBranch(node.id) }
                         item("Close all other branches") { manager.closeOthers(node.id) }
+                        item("Close all other tabs") { manager.closeAllOtherTabs(node.id) }
                         item(if (node.locked) "Unlock tab" else "Lock tab") {
                             manager.setLocked(node.id, !node.locked)
                         }
