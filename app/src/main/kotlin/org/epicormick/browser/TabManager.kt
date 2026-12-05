@@ -20,6 +20,9 @@ import org.epicormick.browser.tree.ClosedTabs
 import org.epicormick.browser.tree.TabTree
 import org.epicormick.browser.tree.UndoableTree
 
+/** The address of a tab that shows the app's settings. The engine never loads it: the app draws the page. */
+const val SETTINGS_URL = "epicormick:settings"
+
 /** What we remember about a tab whether or not it has a live session. */
 data class TabInfo(val url: String, val title: String)
 
@@ -207,6 +210,31 @@ class TabManager(
         ensureLive(id, fresh = true, popup = popup)
         commit(saveSoon = true)
         return id
+    }
+
+    // ---- the settings tab
+
+    /** Shows the settings in a tab of their own: the one already open, else a new child of the current tab. */
+    fun openSettings() {
+        val open = history.tree.preorder().map { it.id }.firstOrNull { infos[it]?.url == SETTINGS_URL }
+        if (open != null) select(open) else addTab(selectedId, SETTINGS_URL)
+    }
+
+    /**
+     * Leaves the settings tab [id] and returns to the tab used before it. It is closed without an undo notice
+     * and without going to the closed tabs. A locked one is only left, and the only tab turns into a blank one.
+     */
+    fun closeSettings(id: String) {
+        if (infos[id]?.url != SETTINGS_URL) return
+        if (history.tree.size <= 1) {
+            infos[id] = BLANK
+            commit(saveSoon = true)
+            return
+        }
+        val target = recent.firstOrNull { it != id && it in history.tree }
+            ?: history.tree.preorder().map { it.id }.first { it != id }
+        if (history.tree[id]?.locked == true) select(target)
+        else applyClose(history.tree.closeTab(id), undoable = false, selectAfter = target)
     }
 
     // ---- split view
@@ -456,7 +484,7 @@ class TabManager(
      */
     private fun ensureLive(id: String, fresh: Boolean = false, popup: Boolean = false): BrowserTab {
         live[id]?.let { return it.tab }
-        val url = infos[id]?.url?.takeIf { it.isNotEmpty() && it != "about:blank" }
+        val url = infos[id]?.url?.takeIf { it.isNotEmpty() && it != "about:blank" && it != SETTINGS_URL }
         if (!fresh) recordedUrl[id] = url.orEmpty()
         // A popup is loaded by the engine itself (the page asked for the window), so it gets no address here.
         val tab = engine.createTab(url.takeIf { !popup }, privateMode, org.epicormick.browser.engine.UserAgentSpec(desktop = desktopDefault()), popup)
@@ -484,6 +512,8 @@ class TabManager(
         reportVisit(id, state)
         val old = infos[id] ?: return
         if (state.url.isEmpty() && state.title.isEmpty()) return // the tab has not reported anything yet
+        // The empty session under the settings must not take the tab's address; a real page loaded in it does.
+        if (old.url == SETTINGS_URL && (state.url.isEmpty() || state.url == "about:blank")) return
         // A tab that has not reported a title yet (a restored tab still loading) keeps the saved one,
         // as long as it is still on the same URL.
         val url = state.url.ifEmpty { old.url }

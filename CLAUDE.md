@@ -30,8 +30,7 @@ bottom-right, bottom, bottom-left, left.
 |---|---|
 | `[n]` (n = open tab count) | Expand the tree; select a tab or branch |
 | `+` | New child of the current tab |
-| `⋮` | Contextual menu for the current tab, including uBlock Origin on/off |
-| Gear | Settings |
+| `⋮` | Contextual menu for the current tab, including uBlock Origin on/off and Settings (no gear: owner, 2026-12-05) |
 
 - Long-press `+` creates a new root **(proposed)**
 - Vertical pill at `left` and `right`; keep clear of system gesture areas and the keyboard **(proposed)**
@@ -249,6 +248,14 @@ Passkeys (from the tablet log, 2026-12-05):
   available; remove long lists), editable like the remembered user agents, Google and Microsoft preset. That needs
   the extension to have access to all sites while running only on listed ones. If B fails, remove it.
 - Keep `play-services-fido` until decided.
+
+Decisions by Thomas (2026-12-05, after 0.0.4): no Google privileged-browser request for now (not mature enough, not
+essential); no Mozilla bug report about the 20-credential limit. Hand tested since: start page, "Search in new tab",
+the "Bookmarks" folder name and the user agent picker work. The per-site "Passkey fixes" setting is under review.
+
+**v0.0.5 published (2026-12-05)**, on Thomas's go-ahead: no gear in the pill; Settings opens in its own child tab
+(`SETTINGS_URL`, `TabManager.openSettings/closeSettings`, drawn by the app, never loaded by the engine; leaving it
+closes it with no undo); copy-address button beside share. Hand test results not reported.
 
 Known gaps and ideas: no per-site tracking-protection exception (no API found in GeckoView 161); translate
 target is always the device language; the themed (monochrome) icon is gone; lint still reports warnings (old

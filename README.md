@@ -9,7 +9,7 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
 ## Features
 
 - **Tree tabs.** A tab opened from another becomes its child. Fold and unfold branches, drag to restructure, lock a tab or a branch, close a tab / a branch / all other branches, undo for every close, recently closed tabs. A magnifier at the top of the tree filters tabs by title or address.
-- **Islands.** A pill (tab count, new tab, private mode, home, menu, settings) and an address bar with the search engine, uBlock Origin shield, connection lock, bookmark and share buttons.
+- **Islands.** A pill (tab count, new tab, private mode, home, menu) and an address bar with the search engine, uBlock Origin shield, connection lock, bookmark, copy-address and share buttons.
 - **Split view.** Two panes, each with its own pill and address bar. Portrait: horizontal separator; landscape: vertical. Drag the separator, double-tap to reset.
 - **Private tabs** behind a fingerprint or screen lock, kept apart from the normal tabs, with no history.
 - **Speed dial, bookmarks and history.**
@@ -42,6 +42,11 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.5
+
+- The settings gear left the pill; Settings stays in the menu and now opens in its own tab.
+- New button in the address bar to copy the page's address.
 
 ### 0.0.4
 
