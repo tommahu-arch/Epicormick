@@ -214,7 +214,8 @@ subclass of GeckoView's `BasicSelectionActionDelegate`); the bookmark root folde
 agent picker; passkeys (below). Published on Thomas's go-ahead. Hand tested: passkeys on webauthn.io and Google.
 Not reported as tried: start page, selection search, folder name, user agent picker, About warning.
 
-**Next (0.0.4)**: try "option B" for Microsoft passkeys (below).
+**v0.0.4 published (2026-12-05)**: option B for Microsoft passkeys (below), on Thomas's go-ahead. Hand tested:
+Microsoft sign-in with KeePass2Android; security keys do not work.
 
 User agent picker (2026-12-05): `UaChoice.Preset(desktop, browser, system)` or `Custom`; strings built in
 `UserAgents`; remembered rules cover subdomains, most specific wins (`SiteUserAgents`); old saved keys still read.
@@ -236,8 +237,17 @@ Passkeys (from the tablet log, 2026-12-05):
   `allowCredentials` (22 seen, all unique, ids of 16 and 32 bytes, no transports) than Gecko's limit of 20
   (`kWebAuthnMaxAllowedCredentials`, Mozilla bug 1730434), so it rejects with `SecurityError` before reaching
   Android. The availability answer is not the cause there.
-- "Option B" (agreed to try in 0.0.4): on login.microsoft.com only, when the list has more than 20 entries, pass
-  the request on without it. Untested; security keys without a discoverable credential would not work that way.
+- "Option B", since 0.0.4 (manifest 1.3, `passkey-list.js`): on login.microsoft.com only, when the
+  list has more than 20 entries, the request is passed on without it. Hand tested by Thomas: sign-in works.
+
+- Hardware security keys do not work in Epicormick (confirmed 2026-12-05, Token2 over USB, webauthn.io): they are
+  offered by Google Play Services' `RemoteService` provider ("passkey on another device"), which rejects our
+  certificate (`Invalid calling package`), so the entry never appears; Chrome offers it. Only Google's privileged
+  browser list would change that. Security keys without
+  a discoverable credential cannot work that way.
+- Agreed next (option B works): a per-site "Passkey fixes" setting with two switches (say passkeys are
+  available; remove long lists), editable like the remembered user agents, Google and Microsoft preset. That needs
+  the extension to have access to all sites while running only on listed ones. If B fails, remove it.
 - Keep `play-services-fido` until decided.
 
 Known gaps and ideas: no per-site tracking-protection exception (no API found in GeckoView 161); translate

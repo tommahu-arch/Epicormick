@@ -43,6 +43,14 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.4
+
+- Microsoft passkey sign-in: on login.microsoft.com only, a request listing more than 20 passkeys
+  (more than the engine accepts) is passed on without the list. Tried by hand: sign-in works with
+  KeePass2Android.
+- Not supported: hardware security keys (FIDO2). Android offers them through Google Play Services, which only
+  serves browsers on Google's list.
+
 ### 0.0.3
 
 - GeckoView updated to Firefox 161.0.1.
