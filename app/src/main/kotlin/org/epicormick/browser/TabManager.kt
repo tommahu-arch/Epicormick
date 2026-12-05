@@ -78,7 +78,8 @@ class TabManager(
     private val engine: BrowserEngine,
     private val storage: SessionStorage,
     private val scope: CoroutineScope,
-    private val homeUrl: String,
+    /** The address of a tab the manager opens by itself: the first one, and the one replacing the last closed. */
+    private val homeUrl: () -> String,
     private val saveDelayMs: Long = 500,
     /** A private manager: its tabs are private sessions, and when the last one closes it calls [onEmptied]. */
     private val privateMode: Boolean = false,
@@ -131,7 +132,7 @@ class TabManager(
         } else {
             val id = newId()
             history = UndoableTree(TabTree.EMPTY.add(id, null))
-            infos[id] = TabInfo(homeUrl, "")
+            infos[id] = TabInfo(homeUrl(), "")
             selectedId = id
         }
         for (id in history.tree.ids) infos.putIfAbsent(id, BLANK)
@@ -330,7 +331,7 @@ class TabManager(
             // Never leave the user without a tab: open a fresh one (still undoable as part of the same action).
             val id = newId()
             history.replaceKeepingUndo(TabTree.EMPTY.add(id, null))
-            infos[id] = TabInfo(homeUrl, "")
+            infos[id] = TabInfo(homeUrl(), "")
             selectedId = id
         } else if (selectedId in result.closed) {
             selectedId = selectAfter?.takeIf { it in history.tree && it !in result.closed }

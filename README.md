@@ -16,7 +16,8 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
 - **Ad blocking** with uBlock Origin (installed from addons.mozilla.org, not bundled).
 - **Tracking protection** (Firefox's Enhanced Tracking Protection: off, standard, strict) and a lock panel with the connection, what was blocked and the parsed certificate.
 - **Search engines**: Google (default for normal tabs) and DuckDuckGo (default for private tabs). The icon in the address bar switches engine for the tab.
-- **Page tools** in the menu: find in page (also Ctrl+F), translate this page, save as PDF, print, full-page screenshot, user agent (per tab or per site), downloads.
+- **Page tools** in the menu: find in page (also Ctrl+F), translate this page, save as PDF, print, full-page screenshot, user agent (per tab, or remembered for a site and its subdomains), "Search in new tab" for selected text, downloads.
+- **Start page** (bookmarks, the search engine's page or your own) and **passkeys** (partial: see the changelog).
 - **Default browser.** Epicormick handles web links; Settings opens Android's default apps screen to choose any browser.
 
 ## Install
@@ -41,6 +42,29 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.3
+
+- GeckoView updated to Firefox 161.0.1.
+- Passkeys, partial: the app now declares the two Credential Manager permissions a browser needs, so passkey requests
+  can reach it (the password manager has to trust Epicormick). Tried by hand: registering and signing in on
+  webauthn.io works with KeePass2Android. Signing in at Microsoft does not work yet: its request can list
+  more passkeys than the engine accepts (20). On accounts.google.com and
+  myaccount.google.com a small built-in extension answers "yes" to "can this device verify you for a passkey?",
+  which GeckoView cannot answer in this app. Tried by hand: creating a Google passkey in KeePass2Android and
+  signing in with it work.
+- New user agent picker: layout (desktop or mobile), browser, system, and the string, editable by hand. A choice
+  can be remembered for a site and its subdomains (for example microsoft.com), and a list of remembered sites lets
+  you edit or delete them.
+- The bookmark folder "Root" is now called "Bookmarks"; existing bookmarks are kept.
+- The app now looks for a newer engine: once a day, and when About is opened, it downloads the public GeckoView
+  version list from maven.mozilla.org (nothing about you is sent). A newer engine shows a yellow warning in About,
+  and the About icon in the menu becomes a warning triangle.
+- New setting "Start page": bookmarks (default), the default search engine's page, or a page of your choice. It is
+  shown at first start and when the last tab is closed.
+- Selected text on a page can be searched in a new tab.
+- Not reported as tried by hand at release: the start page setting, "Search in new tab", the folder name, the new
+  user agent picker and the engine warning (it can only appear once a newer engine exists; unit tested).
 
 ### 0.0.2
 

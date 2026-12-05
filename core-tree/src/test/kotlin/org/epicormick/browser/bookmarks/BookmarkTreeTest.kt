@@ -33,7 +33,12 @@ class BookmarkTreeTest {
 
     @Test fun `a new speed dial has only Root`() {
         assertEquals("root[]", shape(BookmarkTree.INITIAL))
-        assertEquals("Root", (BookmarkTree.INITIAL[ROOT_ID] as Item.Folder).title)
+        assertEquals("Bookmarks", (BookmarkTree.INITIAL[ROOT_ID] as Item.Folder).title)
+    }
+
+    @Test fun `a saved folder called Root is read as Bookmarks`() {
+        val old = BookmarkTree.INITIAL.serialize().replace("\tBookmarks\t", "\tRoot\t")
+        assertEquals("Bookmarks", BookmarkTree.parse(old)!![ROOT_ID]!!.title)
     }
 
     @Test fun `ribbon lists top level folders with Root first`() {

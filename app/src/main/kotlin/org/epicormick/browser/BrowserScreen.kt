@@ -45,6 +45,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Add
@@ -119,11 +120,12 @@ fun BrowserScreen(
     downloader: Downloader,
     siteAgents: SiteAgents,
     engineInfo: EngineInfo,
+    engineUpdates: EngineUpdateChecker,
 ) {
     val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
     MaterialTheme(colorScheme = colors) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            BrowserContent(spaces, lock, bookmarks, history, favicons, adBlock, settingsStore, downloader, siteAgents, engineInfo)
+            BrowserContent(spaces, lock, bookmarks, history, favicons, adBlock, settingsStore, downloader, siteAgents, engineInfo, engineUpdates)
         }
     }
 }
@@ -140,6 +142,7 @@ private fun BrowserContent(
     downloader: Downloader,
     siteAgents: SiteAgents,
     engineInfo: EngineInfo,
+    engineUpdates: EngineUpdateChecker,
 ) {
     val manager by spaces.active.collectAsStateWithLifecycle()
     val isPrivate = manager !== spaces.classic
@@ -271,7 +274,7 @@ private fun BrowserContent(
     fun Pane(index: Int, tabId: String, tab: BrowserTab, modifier: Modifier) =
         BrowserPane(
             index, tabId, tab, focused = tabs.selectedId == tabId, tabs, manager, spaces, lock, bookmarks, history, favicons,
-            adBlock, settingsStore, downloader, siteAgents, engineInfo, backHandlers,
+            adBlock, settingsStore, downloader, siteAgents, engineInfo, engineUpdates, backHandlers,
             onExtensions = { extensionsOpen = true },
             onClosedTabs = { closedOpen = true },
             onExit = onExit,
@@ -378,6 +381,7 @@ private fun BrowserPane(
     downloader: Downloader,
     siteAgents: SiteAgents,
     engineInfo: EngineInfo,
+    engineUpdates: EngineUpdateChecker,
     backHandlers: PaneBackHandlers,
     onExtensions: () -> Unit,
     onClosedTabs: () -> Unit,
@@ -394,6 +398,7 @@ private fun BrowserPane(
     var settingsOpen by remember { mutableStateOf(false) }
     var aboutOpen by remember { mutableStateOf(false) }
     var userAgentOpen by remember { mutableStateOf(false) }
+    var sitesOpen by remember { mutableStateOf(false) }
     var translateOpen by remember { mutableStateOf(false) }
     var siteInfoOpen by remember { mutableStateOf(false) }
     var findOpen by remember { mutableStateOf(false) }
@@ -422,6 +427,20 @@ private fun BrowserPane(
         tab.onLinkLongPress = { linkPress = it }
         onDispose { tab.onLinkLongPress = null }
     }
+
+    // "Search in new tab" in the page's text selection menu: a child of this tab, with this tab's engine.
+    val engineNow by rememberUpdatedState(searchEngine)
+    DisposableEffect(tab) {
+        tab.onSearchSelection = { text ->
+            searchUrl(text, engineNow)?.let { treeOpen = false; manager.newChild(parentId = tabId, uri = it) }
+        }
+        onDispose { tab.onSearchSelection = null }
+    }
+
+    // The engine is out of date: a newer one is published, or (when that cannot be known) this one is old.
+    val engineUpdate by engineUpdates.state.collectAsStateWithLifecycle()
+    val engineOutdated = engineUpdate.newer != null || engineStatus(engineInfo.buildId, java.time.LocalDate.now())?.outdated == true
+    LaunchedEffect(aboutOpen) { if (aboutOpen) engineUpdates.check(force = true) }
 
     // Private tabs fetch no icons: that would leave the visited sites in the icon cache on disk.
     LaunchedEffect(state.url, state.loading, isPrivate) { if (!state.loading && !isPrivate) favicons.request(state.url) }
@@ -497,23 +516,30 @@ private fun BrowserPane(
         )
     }
     if (userAgentOpen) {
-        val site = org.epicormick.browser.useragent.SiteUserAgents.siteOf(state.url)
         var engineUserAgent by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(tab) { tab.readUserAgent { engineUserAgent = it } }
+        val covering = siteRules.siteCovering(state.url)
         UserAgentDialog(
-            current = UserAgents.choiceFor(state.userAgent),
+            current = UserAgents.choiceFor(state.userAgent, covering?.let { siteRules[it] }),
             currentUserAgent = engineUserAgent,
-            site = site,
-            remembered = site?.let { siteRules[it] },
+            host = org.epicormick.browser.useragent.SiteUserAgents.siteOf(state.url),
+            remembered = covering,
             canRemember = !isPrivate,
-            onApply = { choice, remember ->
-                if (site != null && !isPrivate) {
-                    if (remember) siteAgents.remember(site, choice) else if (siteRules[site] != null) siteAgents.forget(site)
-                }
+            onApply = { choice, site ->
+                if (!isPrivate) siteAgents.update(covering, site, choice)
                 tab.setUserAgent(UserAgents.specFor(choice))
                 userAgentOpen = false
             },
+            onManage = { userAgentOpen = false; sitesOpen = true },
             onDismiss = { userAgentOpen = false },
+        )
+    }
+    if (sitesOpen) {
+        RememberedSitesDialog(
+            rules = siteRules,
+            onSave = siteAgents::edit,
+            onDelete = siteAgents::forget,
+            onDismiss = { sitesOpen = false },
         )
     }
     Column(modifier = modifier.fillMaxSize().paneFocus()) {
@@ -554,10 +580,11 @@ private fun BrowserPane(
                 },
                 translation = state.translation,
                 onTranslate = { if (state.translation == TranslationStatus.Translated) tab.restoreOriginal() else translateOpen = true },
-                userAgentLabel = UserAgents.label(UserAgents.choiceFor(state.userAgent)),
+                userAgentLabel = UserAgents.label(UserAgents.choiceFor(state.userAgent, siteRules.choiceFor(state.url))),
                 onUserAgent = { userAgentOpen = true },
                 onDownloads = { downloadsOpen = true; aboutOpen = false; settingsOpen = false; historyOpen = false; treeOpen = false },
                 onExit = onExit,
+                engineOutdated = engineOutdated,
                 onAbout = { aboutOpen = true; settingsOpen = false; downloadsOpen = false; historyOpen = false; treeOpen = false },
                 onSettings = { settingsOpen = true; aboutOpen = false; downloadsOpen = false; historyOpen = false; treeOpen = false },
                 closedCount = tabs.closed.size,
@@ -668,7 +695,7 @@ private fun BrowserPane(
                 SettingsScreen(settingsStore, onClose = { settingsOpen = false }, modifier = Modifier.fillMaxSize())
             }
             if (aboutOpen) {
-                AboutScreen(engineInfo, onClose = { aboutOpen = false }, modifier = Modifier.fillMaxSize())
+                AboutScreen(engineInfo, engineUpdate, onClose = { aboutOpen = false }, modifier = Modifier.fillMaxSize())
             }
             if (state.loading) {
                 LinearProgressIndicator(
@@ -821,6 +848,7 @@ private fun Pill(
     onUserAgent: () -> Unit,
     onDownloads: () -> Unit,
     onExit: () -> Unit,
+    engineOutdated: Boolean,
     onAbout: () -> Unit,
     onSettings: () -> Unit,
     closedCount: Int,
@@ -981,7 +1009,10 @@ private fun Pill(
                     )
                     DropdownMenuItem(
                         text = { Text("About") },
-                        leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+                        leadingIcon = {
+                            if (engineOutdated) Icon(Icons.Default.Warning, contentDescription = "Engine out of date", tint = WarningYellow)
+                            else Icon(Icons.Default.Info, contentDescription = null)
+                        },
                         onClick = { menuOpen = false; onAbout() },
                     )
                     DropdownMenuItem(

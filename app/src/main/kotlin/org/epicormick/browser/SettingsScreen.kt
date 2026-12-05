@@ -95,6 +95,43 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit, modifier: Modifier
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        Section("Start page")
+        Text(
+            "Shown at first start and when you close your last tab. The + button always opens the bookmarks.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        for (page in StartPage.entries) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable { store.setStartPage(page) },
+            ) {
+                RadioButton(selected = settings.startPage == page, onClick = { store.setStartPage(page) })
+                Text(page.label)
+            }
+        }
+        if (settings.startPage == StartPage.Custom) {
+            var address by remember { mutableStateOf(settings.customStartPage) }
+            val invalid = address.isNotBlank() && pageAddress(address) == null
+            androidx.compose.material3.OutlinedTextField(
+                value = address,
+                onValueChange = { address = it; store.setCustomStartPage(it) },
+                label = { Text("Address of the page") },
+                placeholder = { Text("https://example.org") },
+                singleLine = true,
+                isError = invalid,
+                supportingText = {
+                    if (invalid) Text("Not a web address. The bookmarks are shown until it is.")
+                    else if (address.isBlank()) Text("Type an address. The bookmarks are shown until you do.")
+                },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                    autoCorrectEnabled = false,
+                ),
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp),
+            )
+        }
+
         Section("Default browser")
         var resumed by remember { mutableStateOf(0) }
         androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumed++ }

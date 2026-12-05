@@ -28,9 +28,46 @@ class SiteUserAgentsTest {
         val rules = SiteUserAgents.EMPTY.set("example.com", UaChoice.Chrome)
         assertEquals(UaChoice.Chrome, rules.choiceFor("https://www.example.com/x"))
         assertEquals(UaChoice.Chrome, rules.choiceFor("https://example.com/"))
-        assertNull(rules.choiceFor("https://other.example.com/")) // another subdomain is another site
+        assertEquals(UaChoice.Chrome, rules.choiceFor("https://other.example.com/")) // subdomains are covered
+        assertNull(rules.choiceFor("https://badexample.com/"))
         assertNull(rules.choiceFor("https://example.org/"))
         assertNull(rules.choiceFor("about:blank"))
+    }
+
+    @Test fun `the most specific site wins, and a subdomain rule does not climb`() {
+        val rules = SiteUserAgents.EMPTY.set("example.com", UaChoice.Chrome).set("login.example.com", UaChoice.Edge)
+        assertEquals(UaChoice.Edge, rules.choiceFor("https://a.login.example.com/"))
+        assertEquals(UaChoice.Chrome, rules.choiceFor("https://mail.example.com/"))
+        assertEquals("login.example.com", rules.siteCovering("https://login.example.com/"))
+        assertNull(SiteUserAgents.EMPTY.set("login.example.com", UaChoice.Edge).choiceFor("https://example.com/"))
+    }
+
+    @Test fun `single names and numbers cover only themselves`() {
+        assertFalse(SiteUserAgents.covers("com", "example.com"))
+        assertFalse(SiteUserAgents.covers("1.1", "192.168.1.1"))
+        assertTrue(SiteUserAgents.covers("192.168.1.1", "192.168.1.1"))
+    }
+
+    @Test fun `what is typed becomes a site name`() {
+        assertEquals("example.com", SiteUserAgents.normalizeSite(" https://www.Example.com/a "))
+        assertEquals("microsoft.com", SiteUserAgents.normalizeSite("*.microsoft.com"))
+        assertEquals("bbc.co.uk", SiteUserAgents.normalizeSite("bbc.co.uk"))
+        for (bad in listOf("", "com", "co.uk", "com.au", "two words", "a..b", "*")) assertNull(bad, SiteUserAgents.normalizeSite(bad))
+    }
+
+    @Test fun `remembering from a page widens, narrows or forgets`() {
+        val narrow = SiteUserAgents.EMPTY.set("login.example.com", UaChoice.Edge)
+        val widened = narrow.remember("login.example.com", "example.com", UaChoice.Chrome)
+        assertEquals(listOf("example.com" to UaChoice.Chrome), widened.entries())
+        assertEquals(2, widened.remember("example.com", "login.example.com", UaChoice.Safari).size)
+        assertEquals(0, widened.remember("example.com", null, UaChoice.Chrome).size)
+        assertSame(widened, widened.remember(null, null, UaChoice.Chrome))
+    }
+
+    @Test fun `editing renames and changes a rule`() {
+        val rules = SiteUserAgents.EMPTY.set("a.example", UaChoice.Chrome)
+        assertEquals(listOf("b.example" to UaChoice.Edge), rules.edit("a.example", "b.example", UaChoice.Edge).entries())
+        assertEquals(listOf("a.example" to UaChoice.Edge), rules.edit("a.example", "a.example", UaChoice.Edge).entries())
     }
 
     @Test fun `setting again replaces, remove forgets`() {
@@ -76,6 +113,17 @@ class SiteUserAgentsTest {
         assertNull(UaChoice.fromKey("custom: padded "))
     }
 
+    @Test fun `every valid combination keeps its key and old names are still read`() {
+        for (desktop in listOf(true, false)) for (b in UaBrowser.entries) for (s in UaSystem.entries.filter { it.supports(b) }) {
+            val c = UaChoice.Preset(desktop, b, s)
+            assertEquals(c, UaChoice.fromKey(c.key))
+        }
+        assertEquals(UaChoice.Chrome, UaChoice.fromKey("chrome"))
+        assertEquals(UaChoice.Custom("A/1", desktop = false), UaChoice.fromKey(UaChoice.Custom("A/1", desktop = false).key))
+        assertNull(UaChoice.fromKey("ua:desktop:safari:windows"))
+        assertNull(UaChoice.fromKey("ua:wide:chrome:windows"))
+    }
+
     @Test fun `a custom user agent must be one clean line`() {
         assertTrue(UaChoice.isValidUserAgent("Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/130.0"))
         assertFalse(UaChoice.isValidUserAgent(""))
@@ -107,8 +155,8 @@ class SiteUserAgentsTest {
             "garbage",
             good.replace("useragents 1", "useragents 2"),
             good.replace("a.example", "www.a.example"),
-            good.replace("\tchrome", "\tfirefox"),
-            good.replace("\tchrome", ""),
+            good.replace("\tua:", "\tfirefox:"),
+            good.substringBefore("\tua:") + "\n",
             good.replace("a.example\t", "a.example\tchrome\textra\t"),
             "epicormick-useragents 1\na.example\tcustom:bad\\q\n",
         )) assertNull("should refuse: $bad", SiteUserAgents.parse(bad))

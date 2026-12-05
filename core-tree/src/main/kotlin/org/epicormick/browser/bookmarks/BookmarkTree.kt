@@ -48,7 +48,7 @@ sealed class Item {
  * - A move that would put a folder under itself or one of its descendants is refused.
  * - Removing a folder removes everything inside it; [removalCount] says how many items that is.
  *
- * Operations that the rules refuse (unknown id, the Root folder, a cycle...) return null.
+ * Operations that the rules refuse (unknown id, the Bookmarks folder, a cycle...) return null.
  */
 class BookmarkTree private constructor(private val byId: Map<String, Item>) {
 
@@ -62,7 +62,7 @@ class BookmarkTree private constructor(private val byId: Map<String, Item>) {
     fun children(parentId: String?): List<Item> =
         byId.values.filter { it.parentId == parentId }.sortedBy { it.order }
 
-    /** The ribbon: Root first, then the other top-level folders. */
+    /** The ribbon: Bookmarks first, then the other top-level folders. */
     fun ribbon(): List<Item.Folder> = children(null).filterIsInstance<Item.Folder>()
 
     /** Ancestors of [id], nearest first. For the ".." entry: the first one is where it leads. */
@@ -135,7 +135,7 @@ class BookmarkTree private constructor(private val byId: Map<String, Item>) {
     /**
      * Moves [id] (with what is inside it) under [newParentId] (null = the ribbon, folders only) at [index]
      * in that parent's list, counted after [id] has been taken out of it, so reordering works as expected.
-     * On the ribbon the index never goes before Root.
+     * On the ribbon the index never goes before the Bookmarks folder.
      */
     fun move(id: String, newParentId: String?, index: Int): BookmarkTree? {
         val item = byId[id] ?: return null
@@ -154,7 +154,7 @@ class BookmarkTree private constructor(private val byId: Map<String, Item>) {
         return renumbered(lists)
     }
 
-    /** How many items [remove] would delete: [id] and everything inside it. 0 for Root or an unknown id. */
+    /** How many items [remove] would delete: [id] and everything inside it. 0 for the Bookmarks folder or an unknown id. */
     fun removalCount(id: String): Int = if (id == ROOT_ID || id !in byId) 0 else 1 + descendants(id).size
 
     /** Removes [id] and everything inside it. */
@@ -206,13 +206,15 @@ class BookmarkTree private constructor(private val byId: Map<String, Item>) {
 
     companion object {
         const val ROOT_ID = "root"
+        /** The name of the folder [ROOT_ID]. It cannot be renamed, so a saved file's name for it is not read. */
+        const val ROOT_TITLE = "Bookmarks"
         private const val HEADER = "epicormick-bookmarks 1"
         private val ID = Regex("[A-Za-z0-9_-]+")
 
         fun isValidId(id: String): Boolean = ID.matches(id)
 
-        /** A new speed dial: just the Root folder. */
-        val INITIAL = BookmarkTree(mapOf(ROOT_ID to Item.Folder(ROOT_ID, null, 0, "Root")))
+        /** A new speed dial: just the Bookmarks folder. */
+        val INITIAL = BookmarkTree(mapOf(ROOT_ID to Item.Folder(ROOT_ID, null, 0, ROOT_TITLE)))
 
         /** Reads what [serialize] wrote. Returns null if the text is damaged or breaks a rule. */
         fun parse(text: String): BookmarkTree? {
@@ -234,7 +236,9 @@ class BookmarkTree private constructor(private val byId: Map<String, Item>) {
                     else -> return null
                 }
             }
-            val root = parsed[ROOT_ID] as? Item.Folder ?: return null
+            // Files written before 0.0.3 call this folder "Root".
+            val root = (parsed[ROOT_ID] as? Item.Folder)?.copy(title = ROOT_TITLE) ?: return null
+            parsed[ROOT_ID] = root
             if (root.parentId != null) return null
             if (parsed.values.any { it.parentId != null && parsed[it.parentId] !is Item.Folder }) return null
 
@@ -242,7 +246,7 @@ class BookmarkTree private constructor(private val byId: Map<String, Item>) {
             val result = LinkedHashMap<String, Item>()
             fun place(parent: String?) {
                 var kids = parsed.values.filter { it.parentId == parent }.sortedBy { it.order }
-                if (parent == null) kids = listOf(root) + kids.filter { it.id != ROOT_ID } // Root stays first
+                if (parent == null) kids = listOf(root) + kids.filter { it.id != ROOT_ID } // it stays first
                 kids.forEachIndexed { i, item ->
                     if (item.id in result) return
                     result[item.id] = item.placed(parent, i)

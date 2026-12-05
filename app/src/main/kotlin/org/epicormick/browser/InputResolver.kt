@@ -6,9 +6,9 @@ package org.epicormick.browser
 
 import java.net.URLEncoder
 
-enum class SearchEngine(val label: String, val queryUrl: String) {
-    DuckDuckGo("DuckDuckGo", "https://duckduckgo.com/?q="),
-    Google("Google", "https://www.google.com/search?q="),
+enum class SearchEngine(val label: String, val queryUrl: String, val homeUrl: String) {
+    DuckDuckGo("DuckDuckGo", "https://duckduckgo.com/?q=", "https://duckduckgo.com"),
+    Google("Google", "https://www.google.com/search?q=", "https://www.google.com"),
 }
 
 /** Turns what the user typed in the address bar into something to load. */
@@ -30,3 +30,38 @@ private fun looksLikeHost(text: String): Boolean {
     // 1.2.3.4 or name.tld; a bare word is a search
     return host.contains('.') && !host.startsWith('.') && !host.endsWith('.')
 }
+
+/** A search for [text] (a selection on a page), even when it looks like an address. Null if there is nothing to search. */
+fun searchUrl(text: String, engine: SearchEngine): String? {
+    val query = text.replace(Regex("\\s+"), " ").trim().take(MAX_SEARCH_CHARS)
+    return if (query.isEmpty()) null else engine.queryUrl + URLEncoder.encode(query, "UTF-8")
+}
+
+const val MAX_SEARCH_CHARS = 1000
+
+/** What a tab opened by the app itself shows (first start, or after the last tab was closed). */
+enum class StartPage(val label: String) {
+    Bookmarks("Bookmarks"),
+    SearchEnginePage("Default search engine page"),
+    Custom("Custom page"),
+}
+
+/** A web page address as typed in Settings ("example.org" or with http/https), or null if it is not one. */
+fun pageAddress(raw: String): String? {
+    val text = raw.trim()
+    if (text.contains(' ')) return null
+    if (listOf("http://", "https://").any { text.startsWith(it, ignoreCase = true) }) return text.takeIf { it.substringAfter("//").isNotEmpty() }
+    // "javascript:..." and other schemes are not pages; a colon is only allowed before a port number.
+    val authority = text.substringBefore('/')
+    if (authority.contains(':') && authority.substringAfter(':').toIntOrNull() == null) return null
+    return if (looksLikeHost(text)) "https://$text" else null
+}
+
+fun startPageUrl(settings: AppSettings): String = when (settings.startPage) {
+    StartPage.Bookmarks -> BOOKMARKS_PAGE
+    StartPage.SearchEnginePage -> settings.searchEngine.homeUrl
+    StartPage.Custom -> pageAddress(settings.customStartPage) ?: BOOKMARKS_PAGE
+}
+
+/** A blank page: the speed dial is shown over it. */
+private const val BOOKMARKS_PAGE = "about:blank"

@@ -67,7 +67,7 @@ class TabManagerTest {
         engine = engine,
         storage = storage,
         scope = CoroutineScope(Dispatchers.Unconfined),
-        homeUrl = HOME,
+        homeUrl = { HOME },
         saveDelayMs = 3_600_000, // never fires by itself in a test; flush() is explicit
         newId = { "t${++counter}" },
     )
@@ -177,7 +177,7 @@ class TabManagerTest {
         var desktop = true
         val e = FakeEngine()
         val m = TabManager(
-            engine = e, storage = MemoryStorage(), scope = CoroutineScope(Dispatchers.Unconfined), homeUrl = HOME,
+            engine = e, storage = MemoryStorage(), scope = CoroutineScope(Dispatchers.Unconfined), homeUrl = { HOME },
             saveDelayMs = 3_600_000, desktopDefault = { desktop }, newId = { "u${++counter}" },
         )
         assertTrue(e.created.single().desktop)
@@ -369,7 +369,7 @@ class TabManagerTest {
         engine = engine,
         storage = NoSessionStorage,
         scope = CoroutineScope(Dispatchers.Unconfined),
-        homeUrl = "about:blank",
+        homeUrl = { "about:blank" },
         privateMode = true,
         newId = { "p${++counter}" },
     )
