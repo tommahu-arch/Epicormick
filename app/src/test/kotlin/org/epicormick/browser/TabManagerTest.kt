@@ -887,4 +887,58 @@ class TabManagerTest {
         assertEquals(0.35f, split.ratio, 0.0001f)
         assertEquals("t2", restored.selected)
     }
+
+    // ---- the settings tab
+
+    @Test fun `settings open in one child tab that the engine never loads`() {
+        val m = manager()
+        m.openSettings()
+        assertEquals("t1(t2)", m.shape())
+        assertEquals("t2", m.selected)
+        assertEquals(null, engine.created.last().initialUri)
+        engine.created.last().mutableState.value = TabState(url = "about:blank")
+        assertEquals(SETTINGS_URL, m.state.value.infos["t2"]!!.url)
+        assertEquals("Settings", tabLabel(m.state.value.infos["t2"]))
+        m.select("t1")
+        m.openSettings()
+        assertEquals("t1(t2)", m.shape())
+        assertEquals("t2", m.selected)
+    }
+
+    @Test fun `leaving the settings returns without undo or a closed entry`() {
+        val m = manager()
+        m.openSettings()
+        m.closeSettings("t2")
+        assertEquals("t1", m.shape())
+        assertEquals("t1", m.selected)
+        assertNull(m.state.value.undo)
+        assertTrue(m.state.value.closed.isEmpty())
+    }
+
+    @Test fun `the settings tab survives a restart and a page loaded in it replaces it`() {
+        val saved = MemoryStorage()
+        val m = manager(storage = saved)
+        m.openSettings()
+        m.flush()
+        val fresh = FakeEngine()
+        val restored = manager(engine = fresh, storage = saved)
+        assertEquals(SETTINGS_URL, restored.state.value.infos["t2"]!!.url)
+        assertEquals(null, fresh.created.single().initialUri)
+        restored.state.value.current.load("https://example.com/")
+        assertEquals("https://example.com/", restored.state.value.infos["t2"]!!.url)
+    }
+
+    @Test fun `closing the settings as the only tab leaves a blank one, a locked one is only left`() {
+        val m = manager()
+        m.openSettings()
+        m.setLocked("t2", true)
+        m.closeSettings("t2")
+        assertEquals("t1(t2)", m.shape())
+        assertEquals("t1", m.selected)
+        m.setLocked("t2", false)
+        m.closeTab("t1")
+        m.closeSettings("t2")
+        assertEquals("t2", m.shape())
+        assertEquals("about:blank", m.state.value.infos["t2"]!!.url)
+    }
 }

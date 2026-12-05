@@ -9,6 +9,7 @@ import java.net.URI
 /** What the tree shows for a tab: its title, else the host, else "New tab". */
 fun tabLabel(info: TabInfo?): String {
     if (info == null) return NEW_TAB
+    if (info.url == SETTINGS_URL) return "Settings"
     if (info.title.isNotBlank()) return info.title.trim()
     val host = hostOf(info.url)
     if (host.isNotEmpty()) return host

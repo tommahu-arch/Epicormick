@@ -96,6 +96,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -395,7 +397,6 @@ private fun BrowserPane(
     // The engine for this tab's searches: the default for standard or private tabs, unless the icon in the bar changed it.
     var engineOverride by remember(tabId) { mutableStateOf<SearchEngine?>(null) }
     val searchEngine = engineOverride ?: if (isPrivate) appSettings.privateSearchEngine else appSettings.searchEngine
-    var settingsOpen by remember { mutableStateOf(false) }
     var aboutOpen by remember { mutableStateOf(false) }
     var userAgentOpen by remember { mutableStateOf(false) }
     var sitesOpen by remember { mutableStateOf(false) }
@@ -419,6 +420,7 @@ private fun BrowserPane(
     val appContext = LocalContext.current
     val activity = LocalActivity.current
     val blank = state.url.isEmpty() || state.url == "about:blank"
+    val isSettings = tabs.infos[tabId]?.url == SETTINGS_URL
     var bookmarkDraft by remember { mutableStateOf<BookmarkDraft?>(null) }
     var linkPress by remember { mutableStateOf<LinkPress?>(null) }
 
@@ -451,10 +453,10 @@ private fun BrowserPane(
             when {
                 findOpen -> findOpen = false
                 aboutOpen -> aboutOpen = false
-                settingsOpen -> settingsOpen = false
                 downloadsOpen -> downloadsOpen = false
                 historyOpen -> historyOpen = false
                 treeOpen -> treeOpen = false
+                isSettings -> manager.closeSettings(tabId)
                 state.canGoBack -> tab.goBack()
                 // Nothing to go back to in a split view: close the split (both tabs stay open).
                 tabs.split != null -> manager.endSplit()
@@ -555,7 +557,7 @@ private fun BrowserPane(
                 canGoForward = state.canGoForward,
                 adBlock = adState,
                 onExtensions = onExtensions,
-                onHistory = { historyOpen = true; aboutOpen = false; settingsOpen = false; downloadsOpen = false; treeOpen = false },
+                onHistory = { historyOpen = true; aboutOpen = false; downloadsOpen = false; treeOpen = false },
                 onSavePdf = { savePagePdf(appContext, tab, state.url, appSettings.downloadFolder) },
                 onPrint = { printPage(activity ?: appContext, tab, state.url, state.title) },
                 onFind = openFind,
@@ -582,11 +584,11 @@ private fun BrowserPane(
                 onTranslate = { if (state.translation == TranslationStatus.Translated) tab.restoreOriginal() else translateOpen = true },
                 userAgentLabel = UserAgents.label(UserAgents.choiceFor(state.userAgent, siteRules.choiceFor(state.url))),
                 onUserAgent = { userAgentOpen = true },
-                onDownloads = { downloadsOpen = true; aboutOpen = false; settingsOpen = false; historyOpen = false; treeOpen = false },
+                onDownloads = { downloadsOpen = true; aboutOpen = false; historyOpen = false; treeOpen = false },
                 onExit = onExit,
                 engineOutdated = engineOutdated,
-                onAbout = { aboutOpen = true; settingsOpen = false; downloadsOpen = false; historyOpen = false; treeOpen = false },
-                onSettings = { settingsOpen = true; aboutOpen = false; downloadsOpen = false; historyOpen = false; treeOpen = false },
+                onAbout = { aboutOpen = true; downloadsOpen = false; historyOpen = false; treeOpen = false },
+                onSettings = { aboutOpen = false; downloadsOpen = false; historyOpen = false; treeOpen = false; manager.openSettings() },
                 closedCount = tabs.closed.size,
                 onClosedTabs = { onClosedTabs(); treeOpen = false },
                 onSetAdBlock = adBlock::setEnabled,
@@ -631,6 +633,13 @@ private fun BrowserPane(
                 bookmarked = bookmarkTree.findByUrl(state.url) != null,
                 canBookmark = !blank,
                 onShare = { shareText(appContext, state.url, state.title) },
+                onCopyUrl = {
+                    copyToClipboard(appContext, "address", state.url)
+                    // From Android 13 the system shows what was copied.
+                    if (android.os.Build.VERSION.SDK_INT < 33) {
+                        android.widget.Toast.makeText(appContext, "Address copied", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onBookmark = {
                     val existing = bookmarkTree.findByUrl(state.url)
                     bookmarkDraft = BookmarkDraft(
@@ -658,7 +667,7 @@ private fun BrowserPane(
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             TabView(tab, modifier = Modifier.fillMaxSize())
             // A new tab shows the speed dial over the (empty) page; typing an address replaces it.
-            if (blank) {
+            if (blank && !isSettings) {
                 SpeedDial(bookmarks, favicons, onOpen = tab::load, modifier = Modifier.fillMaxSize())
             }
             if (findOpen) {
@@ -679,6 +688,9 @@ private fun BrowserPane(
                     onDismiss = { linkPress = null },
                 )
             }
+            if (isSettings) {
+                SettingsScreen(settingsStore, onClose = { manager.closeSettings(tabId) }, modifier = Modifier.fillMaxSize())
+            }
             if (historyOpen) {
                 HistoryScreen(
                     manager = history,
@@ -690,9 +702,6 @@ private fun BrowserPane(
             }
             if (downloadsOpen) {
                 DownloadsScreen(downloader, isPrivate, onClose = { downloadsOpen = false }, modifier = Modifier.fillMaxSize())
-            }
-            if (settingsOpen) {
-                SettingsScreen(settingsStore, onClose = { settingsOpen = false }, modifier = Modifier.fillMaxSize())
             }
             if (aboutOpen) {
                 AboutScreen(engineInfo, engineUpdate, onClose = { aboutOpen = false }, modifier = Modifier.fillMaxSize())
@@ -1022,9 +1031,6 @@ private fun Pill(
                     )
                 }
             }
-            IconButton(onClick = onSettings) {
-                Icon(Icons.Default.Settings, contentDescription = "Settings")
-            }
         }
     }
 }
@@ -1048,6 +1054,7 @@ private fun AddressBar(
     canBookmark: Boolean,
     onBookmark: () -> Unit,
     onShare: () -> Unit,
+    onCopyUrl: () -> Unit,
     focusRequester: FocusRequester,
     onSubmit: (String) -> Unit,
     onStop: () -> Unit,
@@ -1150,6 +1157,10 @@ private fun AddressBar(
                     color = if (bookmarked) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                     modifier = Modifier.size(24.dp),
                 )
+            }
+            IconButton(onClick = onCopyUrl, enabled = canBookmark) {
+                // The drawn glyph takes its colour from the button, which greys it out when disabled.
+                CopyIcon(modifier = Modifier.semantics { contentDescription = "Copy address" })
             }
             IconButton(onClick = onShare, enabled = canBookmark) {
                 ShareGlyph(
