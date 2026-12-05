@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Epicormick passkey fix",
-  "version": "1.2",
-  "description": "Lets Google's sign-in and account pages offer passkeys.",
+  "version": "1.3",
+  "description": "Passkeys on Google's account pages and Microsoft's sign-in page.",
   "browser_specific_settings": { "gecko": { "id": "passkey-fix@epicormick.org" } },
   "content_scripts": [
     {
@@ -11,6 +11,13 @@
         "https://myaccount.google.com/*"
       ],
       "js": ["passkey-fix.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://login.microsoft.com/*"],
+      "js": ["passkey-list.js"],
       "run_at": "document_start",
       "all_frames": true,
       "world": "MAIN"

@@ -13,9 +13,9 @@ private const val ID = "passkey-fix@epicormick.org"
 private const val LOCATION = "resource://android/assets/passkey-fix/"
 
 /**
- * Installs the small built-in extension in assets/passkey-fix (see its script for what it does and why; the sites
- * it applies to are listed in its manifest). Only from Android 14: before that there is no Credential Manager
- * route, so "yes, a passkey can be used" would not be true.
+ * Installs the small built-in extension in assets/passkey-fix (see its scripts for what they do and why; the sites
+ * each applies to are listed in its manifest). Only from Android 14: before that there is no Credential Manager
+ * route, so the fixes would lead nowhere.
  */
 internal fun installPasskeyFix(runtime: GeckoRuntime) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
