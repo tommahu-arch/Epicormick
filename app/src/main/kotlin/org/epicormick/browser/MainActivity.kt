@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
                 spaces, (application as EpicormickApp).privateLock, bookmarks, history, favicons, adBlock,
                 (application as EpicormickApp).settings, (application as EpicormickApp).downloader,
                 (application as EpicormickApp).siteAgents, (application as EpicormickApp).engine.info,
+                (application as EpicormickApp).engineUpdates,
             ) }
     }
 
@@ -81,6 +82,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         applySecure()
+        (application as EpicormickApp).engineUpdates.check() // at most once a day
     }
 
     /**

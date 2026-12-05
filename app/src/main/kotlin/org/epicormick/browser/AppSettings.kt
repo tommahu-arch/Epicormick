@@ -15,6 +15,10 @@ data class AppSettings(
     val searchEngine: SearchEngine = SearchEngine.Google,
     /** The engine for searches typed in private tabs. */
     val privateSearchEngine: SearchEngine = SearchEngine.DuckDuckGo,
+    /** What the app shows when it opens a tab of its own. */
+    val startPage: StartPage = StartPage.Bookmarks,
+    /** The address for [StartPage.Custom], as the user typed it. */
+    val customStartPage: String = "",
     /** A folder chosen with the system folder picker (its tree address), or null for the Downloads folder. */
     val downloadFolder: String? = null,
     /** Ask before a download the page started on its own (a link the user chose to save never asks). */
@@ -50,6 +54,8 @@ class SettingsStore(private val backing: SettingsBacking) {
     private fun load() = AppSettings(
         searchEngine = SearchEngine.entries.firstOrNull { it.name == backing.getString(SEARCH_ENGINE) } ?: SearchEngine.Google,
         privateSearchEngine = SearchEngine.entries.firstOrNull { it.name == backing.getString(PRIVATE_SEARCH_ENGINE) } ?: SearchEngine.DuckDuckGo,
+        startPage = StartPage.entries.firstOrNull { it.name == backing.getString(START_PAGE) } ?: StartPage.Bookmarks,
+        customStartPage = backing.getString(CUSTOM_START_PAGE).orEmpty(),
         downloadFolder = backing.getString(DOWNLOAD_FOLDER)?.takeIf { it.isNotBlank() },
         askBeforeDownload = backing.getBoolean(ASK_BEFORE_DOWNLOAD, true),
         requirePrivateLock = backing.getBoolean(PRIVATE_LOCK, true),
@@ -71,6 +77,16 @@ class SettingsStore(private val backing: SettingsBacking) {
     fun setPrivateSearchEngine(engine: SearchEngine) {
         backing.put(PRIVATE_SEARCH_ENGINE, engine.name)
         _settings.value = _settings.value.copy(privateSearchEngine = engine)
+    }
+
+    fun setStartPage(page: StartPage) {
+        backing.put(START_PAGE, page.name)
+        _settings.value = _settings.value.copy(startPage = page)
+    }
+
+    fun setCustomStartPage(address: String) {
+        backing.put(CUSTOM_START_PAGE, address)
+        _settings.value = _settings.value.copy(customStartPage = address)
     }
 
     /** null = the Downloads folder. */
@@ -96,6 +112,8 @@ class SettingsStore(private val backing: SettingsBacking) {
 
     private companion object {
         const val TRACKING_PROTECTION = "tracking_protection"
+        const val START_PAGE = "start_page"
+        const val CUSTOM_START_PAGE = "custom_start_page"
         const val DESKTOP_SITE = "desktop_site"
         const val SEARCH_ENGINE = "search_engine"
         const val PRIVATE_SEARCH_ENGINE = "private_search_engine"

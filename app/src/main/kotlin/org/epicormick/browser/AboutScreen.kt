@@ -13,6 +13,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +36,7 @@ private const val AUTHORS = "Thomas, with Claude (Anthropic)"
 
 /** The About page: the app, its version, the engine (with a warning when it is too old), authors and licence. */
 @Composable
-fun AboutScreen(engine: EngineInfo, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun AboutScreen(engine: EngineInfo, update: EngineUpdateState, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val packageInfo = remember {
         try { context.packageManager.getPackageInfo(context.packageName, 0) } catch (_: Exception) { null }
@@ -62,14 +65,24 @@ fun AboutScreen(engine: EngineInfo, onClose: () -> Unit, modifier: Modifier = Mo
                     status?.let { append(" · built ").append(dateFormat.format(it.built)).append(" (${it.ageDays} days ago)") }
                 },
             )
-            if (status?.outdated == true) {
-                Text(
-                    text = "⚠ This engine is ${status.ageDays} days old. Firefox releases a new version about every four weeks, " +
-                        "and only the newest one gets security fixes, so this one is out of date. Update Epicormick as soon as a newer version is out.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
+            val newer = update.newer
+            if (newer != null) {
+                val released = buildDate(newer.buildId)?.let { dateFormat.format(it) } ?: newer.buildId
+                Warning(
+                    "This engine is deprecated. Mozilla has published a newer GeckoView (Firefox ${newer.major}, built $released). " +
+                        "New releases carry security fixes: update Epicormick as soon as a version with it is out.",
+                )
+            } else if (status?.outdated == true) {
+                Warning(
+                    "This engine is ${status.ageDays} days old. Firefox releases a new version about every four weeks, " +
+                        "and only the newest one gets security fixes, so this one is very probably deprecated.",
                 )
             }
+            Text(
+                text = checkText(update),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             AboutLine("Authors", AUTHORS)
             AboutLine("Licence", "Mozilla Public License 2.0")
             Text(
@@ -81,6 +94,35 @@ fun AboutScreen(engine: EngineInfo, onClose: () -> Unit, modifier: Modifier = Mo
         }
     }
 }
+
+private fun checkText(update: EngineUpdateState): String {
+    val last = if (update.checkedAt == 0L) {
+        "never"
+    } else {
+        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(update.checkedAt))
+    }
+    return when {
+        update.checking -> "Checking for a newer engine\u2026"
+        update.failed -> "Could not reach maven.mozilla.org. Last successful check: $last."
+        update.newer == null && update.checkedAt != 0L -> "No newer engine. Checked: $last."
+        else -> "Checked: $last."
+    }
+}
+
+/** A yellow box, readable in both themes. */
+@Composable
+private fun Warning(text: String) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.background(WarningYellow, RoundedCornerShape(12.dp)).padding(12.dp),
+    ) {
+        Icon(Icons.Default.Warning, contentDescription = "Warning", tint = Color.Black)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Color.Black)
+    }
+}
+
+/** The colour of the out-of-date engine warning. */
+internal val WarningYellow = Color(0xFFFFC107)
 
 @Composable
 private fun AboutLine(label: String, value: String) {

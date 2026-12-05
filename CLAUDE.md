@@ -206,6 +206,40 @@ PDF, print, screenshot (long pages), tracking panel and counters, engine switchi
 handling from other apps, tab filter, the new icon, lock / close branch / close others / undo bar / restore after
 process death (not re-checked since the later changes).
 
+**v0.0.3 published (2026-12-05)**: GeckoView 161.0.20261130185826 (Firefox 161.0.1);
+`EngineUpdateChecker` reads GeckoView's `maven-metadata.xml` (daily from `MainActivity.onStart`, and when About
+opens), with the 42-day age rule as fallback; Settings > Start page (`startPageUrl`, used by `TabManager.homeUrl`;
+`+` and Home still show the speed dial); "Search in new tab" in the text selection menu (`SearchSelectionDelegate`,
+subclass of GeckoView's `BasicSelectionActionDelegate`); the bookmark root folder is named "Bookmarks"; new user
+agent picker; passkeys (below). Published on Thomas's go-ahead. Hand tested: passkeys on webauthn.io and Google.
+Not reported as tried: start page, selection search, folder name, user agent picker, About warning.
+
+**Next (0.0.4)**: try "option B" for Microsoft passkeys (below).
+
+User agent picker (2026-12-05): `UaChoice.Preset(desktop, browser, system)` or `Custom`; strings built in
+`UserAgents`; remembered rules cover subdomains, most specific wins (`SiteUserAgents`); old saved keys still read.
+No public-suffix list: `normalizeSite` refuses only single labels and endings like `co.uk`.
+
+Passkeys (from the tablet log, 2026-12-05):
+- `CREDENTIAL_MANAGER_SET_ORIGIN` and `CREDENTIAL_MANAGER_QUERY_CANDIDATE_CREDENTIALS` (both normal) are declared.
+  Without the second, GeckoView crashes the app on any passkey sign-in.
+- The password manager must trust Epicormick: KeePass2Android asks "Unknown browser: Trust browser" (also in its
+  Trusted browsers setting). Google Password Manager rejects it (not on its privileged list).
+- Hand tested by Thomas with KeePass2Android: register and authenticate on webauthn.io; create and use a Google
+  passkey with the default user agent.
+- Built-in extension `engine/src/main/assets/passkey-fix` (manifest 1.2, Android 14+, also private tabs) makes
+  `isUserVerifyingPlatformAuthenticatorAvailable` answer true on accounts.google.com and myaccount.google.com only.
+  GeckoView answers it through the Play Services FIDO privileged API, which refuses our certificate; Google then
+  says "a passkey can't be created on this device". Do not widen the list without asking; bump the manifest
+  version on any change.
+- Microsoft sign-in fails: `login.microsoft.com/consumers/fido/get` calls `credentials.get` with more
+  `allowCredentials` (22 seen, all unique, ids of 16 and 32 bytes, no transports) than Gecko's limit of 20
+  (`kWebAuthnMaxAllowedCredentials`, Mozilla bug 1730434), so it rejects with `SecurityError` before reaching
+  Android. The availability answer is not the cause there.
+- "Option B" (agreed to try in 0.0.4): on login.microsoft.com only, when the list has more than 20 entries, pass
+  the request on without it. Untested; security keys without a discoverable credential would not work that way.
+- Keep `play-services-fido` until decided.
+
 Known gaps and ideas: no per-site tracking-protection exception (no API found in GeckoView 161); translate
 target is always the device language; the themed (monochrome) icon is gone; lint still reports warnings (old
 target API, KTX hints), no errors.

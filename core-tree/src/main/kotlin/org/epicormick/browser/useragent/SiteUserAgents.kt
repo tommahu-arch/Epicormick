@@ -8,35 +8,70 @@ import java.net.URI
 import org.epicormick.browser.text.escapeField
 import org.epicormick.browser.text.unescapeField
 
-/** What a tab says it is to websites. [Custom] carries a full user agent string. */
-sealed interface UaChoice {
-    data object Desktop : UaChoice
-    data object Mobile : UaChoice
-    data object Chrome : UaChoice
-    data object Edge : UaChoice
-    data object Safari : UaChoice
-    data class Custom(val userAgent: String) : UaChoice
+/** The browser a user agent string names. Firefox is what the engine really is. */
+enum class UaBrowser(val label: String) { Firefox("Firefox"), Chrome("Chrome"), Edge("Edge"), Safari("Safari") }
 
-    /** A text form for saving: "desktop", "chrome", "custom:<string>"... Read it back with [fromKey]. */
+/** The operating system a user agent string names. [Automatic] is the device's own. */
+enum class UaSystem(val label: String) {
+    Automatic("Automatic"), Android("Android"), Ios("iOS"), Ipados("iPadOS"), Linux("Linux"), MacOs("macOS"), Windows("Windows");
+
+    /** Safari exists on Apple's systems only; the other browsers exist everywhere. */
+    fun supports(browser: UaBrowser): Boolean = browser != UaBrowser.Safari || this == Ios || this == Ipados || this == MacOs
+}
+
+/** What a tab says it is to websites. [desktop] is the layout asked for: desktop or mobile. */
+sealed interface UaChoice {
+    val desktop: Boolean
+
+    data class Preset(override val desktop: Boolean, val browser: UaBrowser, val system: UaSystem) : UaChoice {
+        init {
+            require(system.supports(browser)) { "No ${browser.label} on ${system.label}" }
+        }
+    }
+
+    /** A full user agent string typed by hand. */
+    data class Custom(val userAgent: String, override val desktop: Boolean = true) : UaChoice
+
+    /** A text form for saving: "ua:desktop:chrome:windows", "custom:<string>"... Read it back with [fromKey]. */
     val key: String
         get() = when (this) {
-            Desktop -> "desktop"
-            Mobile -> "mobile"
-            Chrome -> "chrome"
-            Edge -> "edge"
-            Safari -> "safari"
-            is Custom -> "custom:$userAgent"
+            is Preset -> "ua:${layout(desktop)}:${browser.name.lowercase()}:${system.name.lowercase()}"
+            is Custom -> (if (desktop) "custom:" else "custom-mobile:") + userAgent
         }
 
     companion object {
+        /** The engine's own user agents. */
+        val Desktop = Preset(true, UaBrowser.Firefox, UaSystem.Automatic)
+        val Mobile = Preset(false, UaBrowser.Firefox, UaSystem.Automatic)
+        val Chrome = Preset(true, UaBrowser.Chrome, UaSystem.Windows)
+        val Edge = Preset(true, UaBrowser.Edge, UaSystem.Windows)
+        val Safari = Preset(true, UaBrowser.Safari, UaSystem.MacOs)
+
+        private fun layout(desktop: Boolean) = if (desktop) "desktop" else "mobile"
+
         fun fromKey(key: String): UaChoice? = when {
+            // The names saved before 0.0.3.
             key == "desktop" -> Desktop
             key == "mobile" -> Mobile
             key == "chrome" -> Chrome
             key == "edge" -> Edge
             key == "safari" -> Safari
-            key.startsWith("custom:") -> key.removePrefix("custom:").takeIf { isValidUserAgent(it) }?.let(::Custom)
+            key.startsWith("ua:") -> presetFromKey(key)
+            key.startsWith("custom:") -> custom(key.removePrefix("custom:"), desktop = true)
+            key.startsWith("custom-mobile:") -> custom(key.removePrefix("custom-mobile:"), desktop = false)
             else -> null
+        }
+
+        private fun custom(userAgent: String, desktop: Boolean) =
+            if (isValidUserAgent(userAgent)) Custom(userAgent, desktop) else null
+
+        private fun presetFromKey(key: String): Preset? {
+            val parts = key.split(':')
+            if (parts.size != 4) return null
+            val desktop = when (parts[1]) { "desktop" -> true; "mobile" -> false; else -> return null }
+            val browser = UaBrowser.entries.firstOrNull { it.name.lowercase() == parts[2] } ?: return null
+            val system = UaSystem.entries.firstOrNull { it.name.lowercase() == parts[3] } ?: return null
+            return if (system.supports(browser)) Preset(desktop, browser, system) else null
         }
 
         /** A user agent must be one printable line of reasonable length. */
@@ -46,17 +81,39 @@ sealed interface UaChoice {
 }
 
 /**
- * The websites for which the user chose a user agent and asked to remember it. A site is its host without
- * a leading "www.", so www.example.com and example.com are one site. Immutable; pure Kotlin.
+ * The websites for which the user chose a user agent and asked to remember it. A site is a host or domain
+ * without a leading "www.". It covers its subdomains too (microsoft.com covers login.microsoft.com); when
+ * several remembered sites cover a page, the most specific one wins. Immutable; pure Kotlin.
  * At most [MAX] sites are kept; adding one more drops the one added longest ago.
  */
 class SiteUserAgents private constructor(private val byHost: Map<String, UaChoice>) {
     val size: Int get() = byHost.size
 
-    /** The remembered choice for the site of [url], or null. */
-    fun choiceFor(url: String): UaChoice? = siteOf(url)?.let { byHost[it] }
+    /** The remembered choice that applies to [url], or null. */
+    fun choiceFor(url: String): UaChoice? = siteCovering(url)?.let { byHost[it] }
+
+    /** The remembered site that applies to [url], or null. */
+    fun siteCovering(url: String): String? {
+        val host = siteOf(url) ?: return null
+        return byHost.keys.filter { covers(it, host) }.maxByOrNull { it.length }
+    }
 
     operator fun get(site: String): UaChoice? = byHost[site]
+
+    /**
+     * What "remember" in a page's dialog does. [previous] is the remembered site that applied to the page (if
+     * any), [next] the one to remember now (null = remember nothing). Widening a rule (login.example.com to
+     * example.com) replaces it, or the old one would still win; narrowing keeps the wider one for other pages.
+     */
+    fun remember(previous: String?, next: String?, choice: UaChoice): SiteUserAgents {
+        if (next == null) return if (previous == null) this else remove(previous)
+        val base = if (previous != null && previous != next && covers(next, previous)) remove(previous) else this
+        return base.set(next, choice)
+    }
+
+    /** Changes the remembered site [old]: its name, its choice or both. */
+    fun edit(old: String, new: String, choice: UaChoice): SiteUserAgents =
+        if (old == new) set(new, choice) else remove(old).set(new, choice)
 
     /** Every remembered site with its choice, sorted by site. */
     fun entries(): List<Pair<String, UaChoice>> = byHost.entries.map { it.key to it.value }.sortedBy { it.first }
@@ -88,6 +145,28 @@ class SiteUserAgents private constructor(private val byHost: Map<String, UaChoic
         val EMPTY = SiteUserAgents(emptyMap())
 
         fun isValidSite(site: String) = SITE.matches(site) && !site.startsWith(".") && !site.startsWith("www.")
+
+        /** Whether the rule for [site] applies to [host]: the same name, or a subdomain of it (never for numbers). */
+        fun covers(site: String, host: String): Boolean =
+            site == host || (site.contains('.') && !isNumeric(site) && host.endsWith(".$site"))
+
+        private fun isNumeric(host: String) = host.substringAfterLast('.').all { it.isDigit() }
+
+        /**
+         * What the user typed as a site ("https://www.Example.com/x", "*.example.com") as a site name, or null.
+         * Endings shared by unrelated owners ("com", "co.uk") are refused.
+         */
+        fun normalizeSite(input: String): String? {
+            val host = input.trim().lowercase().substringAfter("://").substringBefore('/').substringBefore(':')
+                .removePrefix("*.").removePrefix("www.").removeSuffix(".")
+            if (!isValidSite(host) || ".." in host) return null
+            val labels = host.split('.')
+            if (labels.size == 1) return host.takeIf { it == "localhost" }
+            val sharedEnding = labels.size == 2 && labels[1].length == 2 && labels[0] in SHARED_SECOND_LEVEL
+            return if (sharedEnding) null else host
+        }
+
+        private val SHARED_SECOND_LEVEL = setOf("ac", "co", "com", "edu", "gov", "net", "org")
 
         /** The site of a web address: its lower case host without "www.", or null for anything but http(s). */
         fun siteOf(url: String): String? {

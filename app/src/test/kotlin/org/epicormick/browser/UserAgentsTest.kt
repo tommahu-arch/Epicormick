@@ -6,7 +6,9 @@ package org.epicormick.browser
 
 import org.epicormick.browser.engine.UserAgentSpec
 import org.epicormick.browser.useragent.SiteUserAgents
+import org.epicormick.browser.useragent.UaBrowser
 import org.epicormick.browser.useragent.UaChoice
+import org.epicormick.browser.useragent.UaSystem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -22,6 +24,30 @@ class UserAgentsTest {
         for (c in listOf(UaChoice.Desktop, UaChoice.Mobile, UaChoice.Chrome, UaChoice.Edge, UaChoice.Safari, UaChoice.Custom("Foo/1.0"))) {
             assertEquals(c, UserAgents.choiceFor(UserAgents.specFor(c)))
         }
+    }
+
+    @Test fun `every combination gives a usable string that is recognised again`() {
+        for (desktop in listOf(true, false)) for (b in UaBrowser.entries) for (s in UaSystem.entries.filter { it.supports(b) }) {
+            val c = UaChoice.Preset(desktop, b, s)
+            val ua = UserAgents.stringFor(c)
+            if (ua != null) assertTrue(ua, UaChoice.isValidUserAgent(ua) && ua.startsWith("Mozilla/5.0 ("))
+            assertEquals(c, UserAgents.choiceFor(UserAgents.specFor(c), hint = c))
+            assertEquals(UserAgents.specFor(c), UserAgents.specFor(UserAgents.choiceFor(UserAgents.specFor(c))))
+        }
+    }
+
+    @Test fun `strings name the system and browser chosen`() {
+        fun ua(desktop: Boolean, b: UaBrowser, s: UaSystem) = UserAgents.stringFor(UaChoice.Preset(desktop, b, s))!!
+        assertEquals("Mozilla/5.0 (Android 10; Mobile; rv:161.0) Gecko/161.0 Firefox/161.0", ua(false, UaBrowser.Firefox, UaSystem.Android))
+        assertEquals("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0", ua(true, UaBrowser.Firefox, UaSystem.Windows))
+        assertEquals(
+            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Mobile Safari/537.36",
+            ua(false, UaBrowser.Chrome, UaSystem.Automatic),
+        )
+        assertTrue(ua(false, UaBrowser.Edge, UaSystem.Android).endsWith("EdgA/157.0.0.0"))
+        assertTrue(ua(false, UaBrowser.Chrome, UaSystem.Ios).let { "iPhone" in it && "CriOS/157" in it })
+        assertTrue(ua(true, UaBrowser.Safari, UaSystem.Ipados).startsWith("Mozilla/5.0 (Macintosh"))
+        assertTrue("iPad" in ua(false, UaBrowser.Safari, UaSystem.Ipados))
     }
 
     @Test fun `only mobile asks for the mobile page`() {

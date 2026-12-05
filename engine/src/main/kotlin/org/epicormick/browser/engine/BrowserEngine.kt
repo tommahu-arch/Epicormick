@@ -102,6 +102,11 @@ interface BrowserTab {
     /** Called when the user long-presses a link. Positions are in pixels, relative to the tab's view. */
     var onLinkLongPress: ((LinkPress) -> Unit)?
 
+    /** Called with the selected text when the user picks "Search in new tab" in the selection menu. */
+    var onSearchSelection: ((text: String) -> Unit)?
+        get() = null
+        set(_) {}
+
     /** The user agent string the tab really sends, as the engine builds it. [onResult] is null if it cannot be read. */
     fun readUserAgent(onResult: (String?) -> Unit)
 

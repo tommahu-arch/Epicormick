@@ -14,7 +14,10 @@ import org.epicormick.browser.engine.GeckoBrowserEngine
 
 class EpicormickApp : Application() {
     val engine: BrowserEngine by lazy {
-        GeckoBrowserEngine(this).also { it.setUserAgentRule { url -> siteAgents.specFor(url) } }
+        GeckoBrowserEngine(this).also { engine ->
+            engine.info.version.substringBefore('.').toIntOrNull()?.let { UserAgents.firefoxMajor = it }
+            engine.setUserAgentRule { url -> siteAgents.specFor(url) }
+        }
     }
 
     /** Sites for which the user chose and remembered a user agent. */
@@ -26,7 +29,7 @@ class EpicormickApp : Application() {
             engine = engine,
             storage = JsonSessionStorage(File(filesDir, "session.json")),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-            homeUrl = HOME_URL,
+            homeUrl = { startPageUrl(settings.settings.value) },
             desktopDefault = { settings.settings.value.desktopSite },
         ).also {
             it.onVisit = { url, title -> history.visit(url, title) }
@@ -44,7 +47,7 @@ class EpicormickApp : Application() {
                     engine = engine,
                     storage = NoSessionStorage,
                     scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-                    homeUrl = "about:blank",
+                    homeUrl = { "about:blank" },
                     privateMode = true,
                     desktopDefault = { settings.settings.value.desktopSite },
                 ).also { it.onDownload = { request -> downloader.offer(request) } }
@@ -57,6 +60,16 @@ class EpicormickApp : Application() {
 
     val settings: SettingsStore by lazy {
         SettingsStore(PrefsBacking(getSharedPreferences("epicormick", MODE_PRIVATE)))
+    }
+
+    /** Whether Mozilla has published a newer engine than the one built in. */
+    val engineUpdates: EngineUpdateChecker by lazy {
+        EngineUpdateChecker(
+            version = engine.info.version,
+            buildId = engine.info.buildId,
+            backing = PrefsBacking(getSharedPreferences("epicormick", MODE_PRIVATE)),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        )
     }
 
     val downloader: Downloader by lazy {
@@ -86,9 +99,5 @@ class EpicormickApp : Application() {
 
     val favicons: FaviconStore by lazy {
         FaviconStore(File(cacheDir, "favicons"), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
-    }
-
-    private companion object {
-        const val HOME_URL = "https://duckduckgo.com"
     }
 }

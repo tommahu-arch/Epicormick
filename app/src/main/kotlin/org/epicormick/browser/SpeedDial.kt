@@ -83,7 +83,7 @@ fun SpeedDial(
 ) {
     val tree by manager.tree.collectAsStateWithLifecycle()
     var folderId by rememberSaveable { mutableStateOf(ROOT_ID) }
-    // A folder that was removed (or is not there any more) falls back to Root.
+    // A folder that was removed (or is not there any more) falls back to the Bookmarks folder.
     val folder = tree[folderId] as? Item.Folder ?: tree[ROOT_ID] as Item.Folder
     val ribbonId = tree.ribbonFolderOf(folder.id) ?: ROOT_ID
 

@@ -1,0 +1,19 @@
+{
+  "manifest_version": 2,
+  "name": "Epicormick passkey fix",
+  "version": "1.2",
+  "description": "Lets Google's sign-in and account pages offer passkeys.",
+  "browser_specific_settings": { "gecko": { "id": "passkey-fix@epicormick.org" } },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://accounts.google.com/*",
+        "https://myaccount.google.com/*"
+      ],
+      "js": ["passkey-fix.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    }
+  ]
+}

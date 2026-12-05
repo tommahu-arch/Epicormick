@@ -7,6 +7,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Fingerprint (or screen lock) before the private tabs are shown. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Passkeys: lets the engine ask Android's Credential Manager for the site being visited, not for the app. -->
+    <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_SET_ORIGIN" />
+    <!-- Passkey sign-in: the engine asks whether any passkey matches before showing a prompt, and crashes without this. -->
+    <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_QUERY_CANDIDATE_CREDENTIALS" />
 
     <!-- Settings shows which app is the default browser: that needs to see it. -->
     <queries>

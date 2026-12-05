@@ -25,10 +25,13 @@ import org.mozilla.geckoview.WebResponse
 class GeckoBrowserEngine(context: Context) : BrowserEngine {
     private val runtime: GeckoRuntime = GeckoRuntime.create(context.applicationContext)
 
+    init {
+        installPasskeyFix(runtime)
+    }
+
     override val info: EngineInfo by lazy {
-        // The version comes from the engine's own user agent ("... rv:161.0) Gecko/161.0 Firefox/161.0").
-        val version = Regex("Firefox/([0-9.]+)").find(GeckoSession.getDefaultUserAgent())?.groupValues?.get(1).orEmpty()
-        EngineInfo("Gecko (Firefox)", version, org.mozilla.geckoview.BuildConfig.MOZ_APP_BUILDID)
+        // Not from the user agent: that leaves out the point release ("161.0" for 161.0.1).
+        EngineInfo("Gecko (Firefox)", org.mozilla.geckoview.BuildConfig.MOZ_APP_VERSION, org.mozilla.geckoview.BuildConfig.MOZ_APP_BUILDID)
     }
 
     override fun setTrackingProtection(level: TrackingProtection) {
@@ -112,6 +115,7 @@ internal class GeckoTab(
     override var onCloseRequested: (() -> Unit)? = null
     override var onLinkLongPress: ((LinkPress) -> Unit)? = null
     override var onDownload: ((DownloadRequest) -> Unit)? = null
+    override var onSearchSelection: ((String) -> Unit)? = null
     private val isPrivate = private
 
     init {
@@ -327,6 +331,8 @@ internal class GeckoTab(
 
     override fun createView(context: Context): View =
         GeckoView(context).also {
+            // Before setSession: the view installs its own plain selection menu only if the session has none.
+            context.findActivity()?.let { activity -> session.selectionActionDelegate = SearchSelectionDelegate(activity) { onSearchSelection } }
             it.setSession(session)
             // Tell Android (and so the keyboard and the autofill service) that this view has login forms.
             it.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
@@ -339,6 +345,7 @@ internal class GeckoTab(
         (view as? GeckoView)?.releaseSession()
         if (attachedView === view) {
             attachedView = null
+            session.selectionActionDelegate = null // it holds the activity
             blocker.setActive(session, false)
         }
     }
@@ -349,6 +356,12 @@ internal class GeckoTab(
         blocker.detach(this)
         session.close()
     }
+}
+
+private tailrec fun Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 private fun userAgentMode(desktop: Boolean) =
