@@ -43,6 +43,11 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.6
+
+- Typing in the address bar lists matching pages from the history (searched on the device).
+- A Settings tab shows a gear in the tab tree.
+
 ### 0.0.5
 
 - The settings gear left the pill; Settings stays in the menu and now opens in its own tab.

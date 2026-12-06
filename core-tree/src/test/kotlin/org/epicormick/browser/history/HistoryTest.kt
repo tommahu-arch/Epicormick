@@ -12,6 +12,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HistoryTest {
+    @Test
+    fun suggestionsPutAddressMatchesFirstThenHostPartsThenText() {
+        val now = 1_000_000_000_000L
+        val h = History.EMPTY
+            .record("https://example.org/page", "About git", now)
+            .record("https://docs.gitlab.com/ee", "Docs", now)
+            .record("https://www.github.com/", "GitHub", now)
+            .record("https://other.net/", "Nothing", now)
+        assertEquals(
+            listOf("https://www.github.com/", "https://docs.gitlab.com/ee", "https://example.org/page"),
+            h.suggest("GIT", now).map { it.url },
+        )
+        assertEquals(listOf("https://www.github.com/"), h.suggest("https://www.gith", now).map { it.url })
+    }
+
+    @Test
+    fun suggestionsPreferPagesVisitedOftenAndRecently() {
+        val day = 24L * 60 * 60 * 1000
+        val now = 1000 * day
+        var h = History.EMPTY.record("https://a.com/old", "", now - 200 * day)
+        repeat(3) { h = h.record("https://a.com/old", "", now - 200 * day) }
+        h = h.record("https://a.com/new", "", now - day)
+        repeat(2) { h = h.record("https://a.com/often", "", now - day) }
+        assertEquals(
+            listOf("https://a.com/often", "https://a.com/new", "https://a.com/old"),
+            h.suggest("a.com", now).map { it.url },
+        )
+        assertEquals(1, h.suggest("a.com", now, limit = 1).size)
+    }
+
+    @Test
+    fun nothingIsSuggestedForBlankOrUnknownText() {
+        val h = History.EMPTY.record("https://a.com/", "A", 1)
+        assertEquals(emptyList<HistoryEntry>(), h.suggest("  ", 2))
+        assertEquals(emptyList<HistoryEntry>(), h.suggest("https://", 2))
+        assertEquals(emptyList<HistoryEntry>(), h.suggest("zzz", 2))
+    }
+
     private fun sample() = History.EMPTY
         .record("https://a.example/", "Alpha", 100)
         .record("https://b.example/news", "Beta news", 200)

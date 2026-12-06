@@ -75,7 +75,9 @@ fun ClosedTabsDialog(
                                 .padding(vertical = 10.dp, horizontal = 8.dp),
                         ) {
                             val icon = favicons.iconFor(first.url)
-                            if (icon != null) {
+                            if (first.url == SETTINGS_URL) {
+                                SettingsTabIcon()
+                            } else if (icon != null) {
                                 Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(20.dp).clip(RoundedCornerShape(4.dp)))
                             } else {
                                 Box(
@@ -91,7 +93,7 @@ fun ClosedTabsDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 val extra = entry.nodes.size - 1
                                 Text(
-                                    text = first.title.ifBlank { first.url } + if (extra > 0) "  +$extra ${if (extra == 1) "tab" else "tabs"}" else "",
+                                    text = first.title.ifBlank { if (first.url == SETTINGS_URL) "Settings" else first.url } + if (extra > 0) "  +$extra ${if (extra == 1) "tab" else "tabs"}" else "",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodyLarge,

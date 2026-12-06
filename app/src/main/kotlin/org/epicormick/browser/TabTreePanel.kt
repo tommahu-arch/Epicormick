@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.BasicTextField
@@ -247,10 +248,14 @@ fun TabTreePanel(
                                 modifier = Modifier.padding(end = 6.dp).size(16.dp),
                             )
                         }
-                        Favicon(
-                            icon = tabs.infos[node.id]?.url?.let(favicons::iconFor),
-                            fallback = tabLabel(tabs.infos[node.id]),
-                        )
+                        if (tabs.infos[node.id]?.url == SETTINGS_URL) {
+                            SettingsTabIcon()
+                        } else {
+                            Favicon(
+                                icon = tabs.infos[node.id]?.url?.let(favicons::iconFor),
+                                fallback = tabLabel(tabs.infos[node.id]),
+                            )
+                        }
                         Text(
                             text = tabLabel(tabs.infos[node.id]),
                             maxLines = 1,
@@ -303,6 +308,12 @@ fun TabTreePanel(
 
 private val ROW_HEIGHT = 48.dp
 private val INDENT = 20.dp
+
+/** The icon of a settings tab: the gear of the Settings menu entry. */
+@Composable
+fun SettingsTabIcon() {
+    Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(20.dp))
+}
 
 /** The site icon, or the first letter of the label on a round background when there is none. */
 @Composable
