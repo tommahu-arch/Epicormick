@@ -144,7 +144,7 @@ Releases: `gh release create` on the GitHub repo (public repo `tommahu-arch/Epic
   Never sign a release with the Android debug key.
 - Certificate SHA-256 must be `01:5C:94:CE:5A:8E:41:75:C5:1B:DA:14:A8:81:DF:17:13:18:BF:25:EA:C6:E6:89:D0:DF:63:EE:00:D4:30:05`.
   Check with `apksigner verify --print-certs <apk>`; check package and versions with `aapt2 dump badging`.
-- Flow: branch from `main`, bump version, `./gradlew testDebugUnitTest lintDebug assembleRelease`, copy
+- Flow: branch from `main`, bump version, `./gradlew testDebugUnitTest :core-tree:test lintDebug assembleRelease` (`testDebugUnitTest` alone skips `:core-tree`), copy
   `app/build/outputs/apk/release/app-release.apk` to `~/Epicormick-<version>.apk`, install with
   `adb install -r --user 0 ...`, let Thomas test by hand.
 - Publish only on Thomas's go-ahead: merge into `main` (`--no-ff`), annotated tag `v<version>`,
@@ -255,7 +255,12 @@ the "Bookmarks" folder name and the user agent picker work. The per-site "Passke
 
 **v0.0.5 published (2026-12-05)**, on Thomas's go-ahead: no gear in the pill; Settings opens in its own child tab
 (`SETTINGS_URL`, `TabManager.openSettings/closeSettings`, drawn by the app, never loaded by the engine; leaving it
-closes it with no undo); copy-address button beside share. Hand test results not reported.
+closes it with no undo); copy-address button beside share. Hand tested since: start page, copy address and the
+settings tab work.
+
+**v0.0.6 published (2026-12-06)**, on Thomas's go-ahead: gear icon for a settings tab in the tree; address suggestions from history
+(`History.suggest`, `AddressSuggestions`, under the address bar; Go still submits what was typed; icons only from
+the cache, so typing sends nothing). Hand test results not reported.
 
 Known gaps and ideas: no per-site tracking-protection exception (no API found in GeckoView 161); translate
 target is always the device language; the themed (monochrome) icon is gone; lint still reports warnings (old

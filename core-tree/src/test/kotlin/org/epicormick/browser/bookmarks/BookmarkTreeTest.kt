@@ -192,7 +192,7 @@ class BookmarkTreeTest {
             "",
             "garbage",
             good.replace("epicormick-bookmarks 1", "epicormick-bookmarks 2"),
-            good.replace("F\troot\t\tRoot\t", "F\troot\t\tRoot"), // wrong field count
+            good.replace("F\troot\t\tBookmarks\t", "F\troot\t\tBookmarks"), // wrong field count
             good.replace("B\tp1\tpress", "B\tp1\tmissing"), // unknown parent
             good.replace("F\troot\t\t", "F\tx\t\t"), // no Root
             good + "F\tpress\t\tDup\t\n", // duplicate id

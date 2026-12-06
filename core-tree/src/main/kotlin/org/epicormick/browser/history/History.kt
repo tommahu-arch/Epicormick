@@ -37,6 +37,57 @@ class History private constructor(private val byUrl: Map<String, HistoryEntry>) 
         }
     }
 
+    /**
+     * Up to [limit] pages the user may be typing the address of. An address that starts with [typed] comes first,
+     * then a host with a part that starts with it ("google" in mail.google.com), then pages whose title or address
+     * contain every typed word. Within each group, pages visited often and recently lead. The scheme and a leading
+     * "www." are ignored.
+     */
+    fun suggest(typed: String, nowMs: Long, limit: Int = 6): List<HistoryEntry> {
+        val query = bare(typed.trim())
+        if (query.isEmpty()) return emptyList()
+        val words = query.split(Regex("\\s+"))
+        return byUrl.values.mapNotNull { e ->
+            val address = bare(e.url)
+            val rank = when {
+                address.startsWith(query, ignoreCase = true) -> 0
+                hostPartStarts(address, query) -> 1
+                words.all { e.url.contains(it, ignoreCase = true) || e.title.contains(it, ignoreCase = true) } -> 2
+                else -> return@mapNotNull null
+            }
+            Triple(rank, e.visits.toLong() * recency(nowMs - e.lastVisit), e)
+        }
+            .sortedWith(
+                compareBy<Triple<Int, Long, HistoryEntry>> { it.first }
+                    .thenByDescending { it.second }
+                    .thenBy { it.third.url.length }
+                    .thenBy { it.third.url },
+            )
+            .take(limit)
+            .map { it.third }
+    }
+
+    private fun bare(address: String): String {
+        var s = address
+        for (prefix in listOf("https://", "http://", "www.")) {
+            if (s.startsWith(prefix, ignoreCase = true)) s = s.substring(prefix.length)
+        }
+        return s
+    }
+
+    private fun hostPartStarts(address: String, query: String): Boolean {
+        val end = address.indexOf('/').let { if (it < 0) address.length else it }
+        return (1 until end).any { address[it - 1] == '.' && address.startsWith(query, it, ignoreCase = true) }
+    }
+
+    private fun recency(ageMs: Long): Long = when {
+        ageMs < 4 * DAY_MS -> 100
+        ageMs < 14 * DAY_MS -> 70
+        ageMs < 31 * DAY_MS -> 50
+        ageMs < 90 * DAY_MS -> 30
+        else -> 10
+    }
+
     /** Notes a visit to [url] at [nowMs]. A blank [title] keeps the one already known. */
     fun record(url: String, title: String, nowMs: Long): History {
         if (!isRecordable(url)) return this
@@ -82,6 +133,7 @@ class History private constructor(private val byUrl: Map<String, HistoryEntry>) 
     companion object {
         const val MAX_ENTRIES = 50_000
         private const val MAX_URL = 2048
+        private const val DAY_MS = 24L * 60 * 60 * 1000
         private const val HEADER = "epicormick-history 1"
         private val NEWEST_FIRST = compareByDescending<HistoryEntry> { it.lastVisit }.thenBy { it.url }
 

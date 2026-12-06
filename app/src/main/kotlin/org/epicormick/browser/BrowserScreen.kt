@@ -4,6 +4,11 @@
 
 package org.epicormick.browser
 
+import org.epicormick.browser.history.HistoryEntry
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.produceState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -422,6 +427,14 @@ private fun BrowserPane(
     val blank = state.url.isEmpty() || state.url == "about:blank"
     val isSettings = tabs.infos[tabId]?.url == SETTINGS_URL
     var bookmarkDraft by remember { mutableStateOf<BookmarkDraft?>(null) }
+    // What the user has typed in the address bar (null when not typing), and the history pages matching it.
+    var typedAddress by remember { mutableStateOf<String?>(null) }
+    val visited by history.history.collectAsStateWithLifecycle()
+    val suggestions by produceState(emptyList<HistoryEntry>(), typedAddress, visited) {
+        val typed = typedAddress
+        // Off the main thread: a long history takes a moment to search.
+        value = if (typed == null) emptyList() else withContext(Dispatchers.Default) { visited.suggest(typed, System.currentTimeMillis()) }
+    }
     var linkPress by remember { mutableStateOf<LinkPress?>(null) }
 
     DisposableEffect(tab) {
@@ -451,6 +464,7 @@ private fun BrowserPane(
     SideEffect {
         backHandlers.handlers[index] = {
             when {
+                typedAddress != null && suggestions.isNotEmpty() -> focusManager.clearFocus()
                 findOpen -> findOpen = false
                 aboutOpen -> aboutOpen = false
                 downloadsOpen -> downloadsOpen = false
@@ -543,6 +557,11 @@ private fun BrowserPane(
             onDelete = siteAgents::forget,
             onDismiss = { sitesOpen = false },
         )
+    }
+    // On the home screen an address replaces it; on a page it opens in a new tab, so the page is not lost.
+    val openFromAddressBar: (String) -> Unit = { target ->
+        if (blank) tab.load(target) else { treeOpen = false; manager.newChild(uri = target) }
+        focusManager.clearFocus()
     }
     Column(modifier = modifier.fillMaxSize().paneFocus()) {
         Row(
@@ -652,12 +671,9 @@ private fun BrowserPane(
                 engine = searchEngine,
                 onEngine = { engineOverride = it },
                 onSubmit = { text ->
-                    // On the home screen the address replaces it; on a page it opens in a new tab, so the page is not lost.
-                    resolveInput(text, searchEngine)?.let { target ->
-                        if (blank) tab.load(target) else { treeOpen = false; manager.newChild(uri = target) }
-                    }
-                    focusManager.clearFocus()
+                    resolveInput(text, searchEngine)?.let(openFromAddressBar) ?: focusManager.clearFocus()
                 },
+                onTyped = { typedAddress = it },
                 onStop = tab::stop,
                 onReload = tab::reload,
                 modifier = Modifier.weight(1f),
@@ -710,6 +726,14 @@ private fun BrowserPane(
                 LinearProgressIndicator(
                     progress = { state.progress / 100f },
                     modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+                )
+            }
+            if (typedAddress != null && suggestions.isNotEmpty()) {
+                AddressSuggestions(
+                    entries = suggestions,
+                    favicons = favicons,
+                    onOpen = openFromAddressBar,
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
             if (treeOpen) {
@@ -1057,6 +1081,7 @@ private fun AddressBar(
     onCopyUrl: () -> Unit,
     focusRequester: FocusRequester,
     onSubmit: (String) -> Unit,
+    onTyped: (String?) -> Unit,
     onStop: () -> Unit,
     onReload: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1075,6 +1100,18 @@ private fun AddressBar(
     LaunchedEffect(url, focused) { if (!focused) text.setTextAndPlaceCursorAtEnd(url) }
     // Switching tabs always shows the new tab's address, even while the bar has focus.
     LaunchedEffect(tabId) { text.setTextAndPlaceCursorAtEnd(url) }
+    // Report what is typed, once it differs from what the bar held when it was tapped.
+    val reportTyped by rememberUpdatedState(onTyped)
+    LaunchedEffect(focused, tabId) {
+        if (!focused) {
+            reportTyped(null)
+        } else {
+            val before = text.text.toString()
+            snapshotFlow { text.text.toString() }.collect { now ->
+                reportTyped(now.takeIf { it != before && it.isNotBlank() })
+            }
+        }
+    }
 
     Surface(
         shape = RoundedCornerShape(28.dp),
