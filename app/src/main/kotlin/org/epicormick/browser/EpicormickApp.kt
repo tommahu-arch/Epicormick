@@ -101,6 +101,16 @@ class EpicormickApp : Application() {
         )
     }
 
+    /** Bookmark sync; off until the user turns it on. */
+    val sync: SyncManager by lazy {
+        SyncManager(
+            bookmarks = bookmarks,
+            vault = AndroidSyncVault(this),
+            providerFor = { folder -> LocalFolderProvider(this, folder) },
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        ).also { it.watch() }
+    }
+
     val favicons: FaviconStore by lazy {
         FaviconStore(File(cacheDir, "favicons"), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
     }

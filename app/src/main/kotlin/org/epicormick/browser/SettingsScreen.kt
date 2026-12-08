@@ -44,13 +44,15 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit, modifier: Modifier
     val settings by store.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    val syncFolder = (context.applicationContext as EpicormickApp).sync.status.collectAsStateWithLifecycle().value.folder
+
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) {
             // Keep the right to write there across restarts, and give up the one for the folder we leave.
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             context.contentResolver.takePersistableUriPermission(uri, flags)
             settings.downloadFolder?.let { old ->
-                if (old != uri.toString()) {
+                if (old != uri.toString() && old != syncFolder) {
                     try { context.contentResolver.releasePersistableUriPermission(Uri.parse(old), flags) } catch (_: SecurityException) {}
                 }
             }
@@ -187,7 +189,7 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit, modifier: Modifier
                 TextButton(onClick = { pickFolder.launch(null) }) { Text("Choose folder…") }
                 if (settings.downloadFolder != null) {
                     TextButton(onClick = {
-                        settings.downloadFolder?.let { old ->
+                        settings.downloadFolder?.takeIf { it != syncFolder }?.let { old ->
                             try {
                                 context.contentResolver.releasePersistableUriPermission(
                                     Uri.parse(old),
@@ -206,6 +208,9 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit, modifier: Modifier
             checked = settings.askBeforeDownload,
             onChange = store::setAskBeforeDownload,
         )
+
+        Section("Sync")
+        SyncSettings(settings.downloadFolder)
 
         Section("Private tabs")
         SwitchRow(

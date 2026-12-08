@@ -9,6 +9,8 @@ lifecycle = "2.11.1"
 coreKtx = "1.19.1"
 coroutines = "1.11.0"
 junit = "4.13.2"
+# Argon2id for sync. MIT-style licence. Checked on Maven Central 2026-12-08
+bouncycastle = "1.87"
 
 [libraries]
 geckoview = { module = "org.mozilla.geckoview:geckoview-arm64-v8a", version.ref = "geckoview" }
@@ -22,6 +24,7 @@ androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-icons-core = { module = "androidx.compose.material:material-icons-core" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 junit = { module = "junit:junit", version.ref = "junit" }
+bouncycastle = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
