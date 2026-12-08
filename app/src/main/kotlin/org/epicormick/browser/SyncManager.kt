@@ -214,6 +214,50 @@ class SyncManager(
         if (vault.folder == folder) _status.value = SyncStatus(folder, working = false, lastSync = vault.lastSync, problem = problem)
     }
 
+    /**
+     * Locks the folder's key with [new] instead of [current]. The files are not re-encrypted, and devices already
+     * set up carry on without being asked. Returns why it could not be done, or null.
+     */
+    suspend fun changePassword(current: CharArray, new: CharArray): String? =
+        try {
+            running.withLock {
+                val folder = vault.folder
+                val key = vault.dataKey
+                if (folder == null || key == null) return@withLock "Sync is off"
+                withContext(io) {
+                    val provider = providerFor(folder)
+                    val old = provider.read(SyncFolder.KEY_FILE) ?: return@withContext "The folder does not hold the sync data"
+                    when (val unlocked = SyncCrypto.unlock(old, current)) {
+                        is Unlocked.Ok ->
+                            if (!unlocked.dataKey.contentEquals(key)) {
+                                "The folder was set up again elsewhere. Turn sync off and on."
+                            } else {
+                                replaceKeyFile(provider, old, SyncCrypto.keyFile(key, new, cost))
+                            }
+                        Unlocked.WrongPassword -> "The current password is wrong"
+                        Unlocked.Newer -> "A newer version of Epicormick set up this folder"
+                        Unlocked.Damaged -> "The key file in this folder is damaged"
+                    }
+                }
+            }
+        } catch (_: IOException) {
+            "Could not reach the folder. The password was not changed."
+        } finally {
+            current.fill('\u0000')
+            new.fill('\u0000')
+        }
+
+    /** Writes the new key file and reads it back; puts the old one back if that did not work. */
+    private fun replaceKeyFile(provider: SyncProvider, old: ByteArray, new: ByteArray): String? {
+        try {
+            provider.write(SyncFolder.KEY_FILE, new)
+            if (provider.read(SyncFolder.KEY_FILE)?.contentEquals(new) == true) return null
+        } catch (_: IOException) {
+        }
+        provider.write(SyncFolder.KEY_FILE, old)
+        return "The folder did not take the new key file. The password was not changed."
+    }
+
     /** The devices that have a backup, this one first; null if the folder cannot be read. */
     suspend fun devices(): List<BackedUpDevice>? {
         val files = folderFiles() ?: return null

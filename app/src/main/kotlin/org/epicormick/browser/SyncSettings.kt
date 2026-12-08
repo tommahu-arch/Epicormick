@@ -59,6 +59,7 @@ fun SyncSettings(downloadFolder: String?) {
     var notice by remember { mutableStateOf<String?>(null) }
     val enabled = status.folder != null
     var restoring by remember { mutableStateOf(false) }
+    var changing by remember { mutableStateOf(false) }
     var restored by remember { mutableStateOf<String?>(null) } // what the last restore said
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
@@ -116,6 +117,7 @@ fun SyncSettings(downloadFolder: String?) {
         status.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         TextButton(onClick = sync::syncByHand, enabled = !status.working) { Text("Sync now") }
         TextButton(onClick = { restoring = true; notice = null }) { Text("Restore settings\u2026") }
+        TextButton(onClick = { changing = true; notice = null; restored = null }) { Text("Change password\u2026") }
     }
 
     restored?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -130,6 +132,14 @@ fun SyncSettings(downloadFolder: String?) {
                 }
             },
             onDismiss = { restoring = false },
+        )
+    }
+
+    if (changing) {
+        ChangePasswordDialog(
+            change = sync::changePassword,
+            onDone = { changing = false; restored = "Password changed. Devices already set up carry on as before." },
+            onCancel = { changing = false },
         )
     }
 
@@ -246,18 +256,6 @@ private fun PasswordDialog(
     val scope = rememberCoroutineScope()
     val ready = !busy && if (create) password.length >= MIN_PASSWORD && password == again else password.isNotEmpty()
 
-    @Composable
-    fun Field(value: String, label: String, onChange: (String) -> Unit) = OutlinedTextField(
-        value = value,
-        onValueChange = { onChange(it); problem = null },
-        label = { Text(label) },
-        singleLine = true,
-        enabled = !busy,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-        modifier = Modifier.fillMaxWidth(),
-    )
-
     AlertDialog(
         // Not while the key is being made: the work goes on and would be left half done.
         onDismissRequest = { if (!busy) onCancel() },
@@ -274,8 +272,8 @@ private fun PasswordDialog(
                 } else {
                     Text("This folder already holds synced bookmarks.", style = MaterialTheme.typography.bodySmall)
                 }
-                Field(password, "Password") { password = it }
-                if (create) Field(again, "Password again") { again = it }
+                PasswordField(password, "Password", !busy) { password = it; problem = null }
+                if (create) PasswordField(again, "Password again", !busy) { again = it; problem = null }
                 problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
@@ -292,6 +290,67 @@ private fun PasswordDialog(
                     }
                 },
             ) { Text("Turn on") }
+        },
+        dismissButton = { TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun PasswordField(value: String, label: String, enabled: Boolean, onChange: (String) -> Unit) = OutlinedTextField(
+    value = value,
+    onValueChange = onChange,
+    label = { Text(label) },
+    singleLine = true,
+    enabled = enabled,
+    visualTransformation = PasswordVisualTransformation(),
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+    modifier = Modifier.fillMaxWidth(),
+)
+
+/** The current password, then the new one twice. [change] returns why it did not work, or null. */
+@Composable
+private fun ChangePasswordDialog(
+    change: suspend (CharArray, CharArray) -> String?,
+    onDone: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    var current by remember { mutableStateOf("") }
+    var new by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val ready = !busy && current.isNotEmpty() && new.length >= MIN_PASSWORD && new == again
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onCancel() },
+        title = { Text("Change the sync password") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "The new one needs at least $MIN_PASSWORD characters. The files are not encrypted anew: someone who " +
+                        "already had both the old password and a copy of the folder could still read them.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                PasswordField(current, "Current password", !busy) { current = it; problem = null }
+                PasswordField(new, "New password", !busy) { new = it; problem = null }
+                PasswordField(again, "New password again", !busy) { again = it; problem = null }
+                problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = ready,
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        problem = change(current.toCharArray(), new.toCharArray())
+                        busy = false
+                        if (problem == null) onDone()
+                    }
+                },
+            ) { Text("Change") }
         },
         dismissButton = { TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel") } },
     )

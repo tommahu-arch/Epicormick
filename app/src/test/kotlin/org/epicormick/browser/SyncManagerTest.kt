@@ -173,4 +173,34 @@ class SyncManagerTest {
         assertNotNull(a.sync.restore(device, device.backup.saved.single()))
         assertEquals("changed", a.config.mine.settings["engine"])
     }
+
+    @Test fun `changing the password keeps the others syncing and asks new devices for the new one`() = runBlocking {
+        val a = Device("a")
+        a.enable()
+        val b = Device("b")
+        b.enable()
+        assertEquals("The current password is wrong", a.sync.changePassword("nope".toCharArray(), "another password".toCharArray()))
+        assertNull(a.sync.changePassword("a long password".toCharArray(), "another password".toCharArray()))
+
+        a.add("one")
+        a.sync.syncNow()
+        b.sync.syncNow()
+        assertNull(b.sync.status.value.problem)
+        assertEquals(listOf("one"), b.titles)
+
+        val c = Device("c")
+        assertEquals("Wrong password", c.enable("a long password"))
+        assertNull(c.enable("another password"))
+        assertEquals(listOf("one"), c.titles)
+    }
+
+    @Test fun `an unreachable folder leaves the password alone`() = runBlocking {
+        val a = Device("a")
+        a.enable()
+        val before = cloud.files.getValue("key")
+        cloud.offline = true
+        assertNotNull(a.sync.changePassword("a long password".toCharArray(), "another password".toCharArray()))
+        cloud.offline = false
+        assertEquals(true, before.contentEquals(cloud.files.getValue("key")))
+    }
 }

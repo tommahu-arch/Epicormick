@@ -31,8 +31,8 @@ android {
         applicationId = "org.epicormick.browser"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.0.10"
+        versionCode = 11
+        versionName = "0.0.11"
         // Tablet only (CLAUDE.md); GeckoView is the arm64-v8a artifact.
         ndk { abiFilters += "arm64-v8a" }
     }

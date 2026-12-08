@@ -167,7 +167,9 @@ no two devices write the same bookmark data.
   another device, desktop sites only between the same type and the private tabs' lock is never switched off; own
   snapshots restore exactly. Bookmarks are not in snapshots. 0.0.10 test build: Thomas confirmed restoring the
   tablet's own snapshots works; and (2026-12-09) restoring the phone's settings on the tablet works.
-- Not built: change or reset of the password, forget a device, cloud providers.
+- Change password (Settings > Sync, needs the current one): rewrites the key file only, so the data key stays and
+  devices already set up carry on. Thomas confirmed it works on the tablet (0.0.11).
+- Not built: reset of a forgotten password, forget a device, cloud providers.
 
 ### Open: how to reach the providers (check before building)
 
