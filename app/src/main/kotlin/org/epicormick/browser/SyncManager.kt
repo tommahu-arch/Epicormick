@@ -11,6 +11,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +23,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.epicormick.browser.sync.Argon2Cost
+import org.epicormick.browser.sync.DeviceBackup
+import org.epicormick.browser.sync.Snapshot
 import org.epicormick.browser.sync.SyncCrypto
 import org.epicormick.browser.sync.SyncFolder
 import org.epicormick.browser.sync.SyncProvider
@@ -44,10 +49,28 @@ data class SyncStatus(
     val problem: String? = null,
 )
 
+/** What this device is and how it is set up now. */
+data class DeviceConfig(val name: String, val tablet: Boolean, val settings: Map<String, String>, val userAgents: String)
+
+/** This device's configuration, for the backup and the restore. */
+interface BackupSource {
+    fun current(): DeviceConfig
+    /** Applies [snapshot], taken on a tablet or not, by [own] device or another. */
+    fun restore(snapshot: Snapshot, tablet: Boolean, own: Boolean)
+    /** Emits when [current] may have changed. */
+    val changes: Flow<*>
+}
+
+/** A device found in the folder, with its snapshots. */
+data class BackedUpDevice(val own: Boolean, val backup: DeviceBackup)
+
 /** What a chosen folder holds, which decides whether a password is created or asked for. */
 enum class FolderContent { New, Existing, Unreachable }
 
-/** Runs bookmark sync: set up, turn off, and sync at start and shortly after a change. Call on the main thread. */
+/**
+ * Runs sync: set up, turn off, and sync at start and shortly after a change. Bookmarks are shared; each device's
+ * configuration is backed up with snapshots, and restored only when asked. Call on the main thread.
+ */
 class SyncManager(
     private val bookmarks: BookmarkManager,
     private val vault: SyncVault,
@@ -57,6 +80,7 @@ class SyncManager(
     private val now: () -> Long = System::currentTimeMillis,
     private val cost: Argon2Cost = Argon2Cost(),
     private val changeDelayMs: Long = 3_000,
+    private val backups: BackupSource? = null,
 ) {
     private val _status = MutableStateFlow(SyncStatus(folder = vault.folder, lastSync = vault.lastSync))
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
@@ -69,10 +93,10 @@ class SyncManager(
         if (!bookmarks.loadedFromDisk) vault.state = null
     }
 
-    /** Syncs after every change of the bookmarks. */
+    /** Syncs after every change of the bookmarks or the configuration. */
     fun watch() {
         scope.launch {
-            bookmarks.tree.collect {
+            merge(bookmarks.tree, backups?.changes ?: emptyFlow<Unit>()).collect {
                 if (vault.folder == null) return@collect
                 pending?.cancel()
                 pending = scope.launch {
@@ -85,6 +109,11 @@ class SyncManager(
 
     fun requestSync() {
         scope.launch { syncNow() }
+    }
+
+    /** "Sync now": also saves a snapshot of this device's configuration. */
+    fun syncByHand() {
+        scope.launch { syncNow(keepSnapshot = true) }
     }
 
     suspend fun inspect(folder: String): FolderContent = withContext(io) {
@@ -145,7 +174,7 @@ class SyncManager(
         _status.value = SyncStatus()
     }
 
-    suspend fun syncNow() = running.withLock {
+    suspend fun syncNow(keepSnapshot: Boolean = false) = running.withLock {
         val folder = vault.folder ?: return@withLock
         val key = vault.dataKey
         val device = vault.deviceId
@@ -166,7 +195,12 @@ class SyncManager(
             // No suspension from here to keep(): the tree cannot change under our feet.
             val state = SyncFolder.combine(storedState(), bookmarks.tree.value, pulled.remote, now())
             if (!bookmarks.replace(state.toTree()) || !keep(state)) throw IOException("Could not save on this device")
-            withContext(io) { files.push(state, pulled) }
+            val mine = backups?.current()
+            val time = now()
+            withContext(io) {
+                files.push(state, pulled)
+                mine?.let { files.backUp(it.name, it.tablet, it.snapshot(time), keepSnapshot) }
+            }
 
             vault.lastSync = now()
             when {
@@ -179,6 +213,54 @@ class SyncManager(
         }
         if (vault.folder == folder) _status.value = SyncStatus(folder, working = false, lastSync = vault.lastSync, problem = problem)
     }
+
+    /** The devices that have a backup, this one first; null if the folder cannot be read. */
+    suspend fun devices(): List<BackedUpDevice>? {
+        val files = folderFiles() ?: return null
+        val own = vault.deviceId
+        return try {
+            withContext(io) {
+                files.backups().map { (id, backup) -> BackedUpDevice(id == own, backup) }
+                    .sortedWith(compareBy<BackedUpDevice> { !it.own }.thenByDescending { it.backup.latest.savedAt })
+            }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    /**
+     * Applies a snapshot of [device] here, after saving the present configuration as a restore point. Without
+     * that restore point nothing is changed. Returns why it could not be done, or null.
+     */
+    suspend fun restore(device: BackedUpDevice, snapshot: Snapshot): String? {
+        val source = backups ?: return "Nothing to restore with"
+        val problem = running.withLock {
+            val files = folderFiles() ?: return@withLock "Sync is off"
+            val mine = source.current()
+            val note = if (device.own) "Before restore" else "Before restore from ${device.backup.name}"
+            val point = mine.snapshot(now()).copy(note = note)
+            try {
+                if (!withContext(io) { files.backUp(mine.name, mine.tablet, point, keep = true) }) {
+                    return@withLock "A newer version of Epicormick wrote this device's backup"
+                }
+            } catch (e: IOException) {
+                return@withLock "Nothing was changed: the restore point could not be saved"
+            }
+            source.restore(snapshot, device.backup.tablet, device.own)
+            null
+        }
+        if (problem == null) requestSync()
+        return problem
+    }
+
+    private fun folderFiles(): SyncFolder? {
+        val folder = vault.folder ?: return null
+        val key = vault.dataKey ?: return null
+        val device = vault.deviceId ?: return null
+        return SyncFolder(providerFor(folder), key, device)
+    }
+
+    private fun DeviceConfig.snapshot(time: Long) = Snapshot(time, settings, userAgents)
 
     private fun storedState(): SyncState =
         (vault.state?.let(SyncState::parse) as? SyncState.Parsed.Ok)?.state ?: SyncState.EMPTY

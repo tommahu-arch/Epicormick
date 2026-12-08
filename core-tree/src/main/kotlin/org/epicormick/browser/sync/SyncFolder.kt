@@ -38,8 +38,8 @@ class Pulled(
 )
 
 /**
- * The bookmark files of the cloud layout: `Bookmarks/<device id>`, each written by its own device only.
- * One sync is [pull], then [combine] with the local tree, then [push].
+ * The files of the cloud layout: `Bookmarks/<device id>` and `Devices/<device id>`, each written by its own
+ * device only. One sync of the bookmarks is [pull], then [combine] with the local tree, then [push].
  */
 class SyncFolder(
     private val provider: SyncProvider,
@@ -80,10 +80,40 @@ class SyncFolder(
         provider.write(path, SyncCrypto.seal(dataKey, path, state.serialize().toByteArray(Charsets.UTF_8)))
     }
 
+    /**
+     * Brings this device's backup up to date with [current], writing only if something changed. With [keep],
+     * [current] is also saved as a snapshot. Does nothing to a file written by a newer version of the app;
+     * returns whether the backup now holds what was asked.
+     */
+    fun backUp(name: String, tablet: Boolean, current: Snapshot, keep: Boolean): Boolean {
+        val path = "$DEVICES/$deviceId"
+        val text = provider.read(path)?.let { SyncCrypto.open(dataKey, path, it) }?.toString(Charsets.UTF_8)
+        if (text != null && DeviceBackup.isNewer(text)) return false
+        val old = text?.let(DeviceBackup::parse)
+        var new = old?.copy(name = name, tablet = tablet)?.following(current)
+            ?: DeviceBackup(name, tablet, current.copy(note = ""))
+        if (keep) new = new.keeping(current)
+        if (new != old) {
+            provider.write(path, SyncCrypto.seal(dataKey, path, new.serialize().toByteArray(Charsets.UTF_8)))
+        }
+        return true
+    }
+
+    /** Every device's backup that can be read, this one's included, by device id. */
+    fun backups(): Map<String, DeviceBackup> {
+        provider.read(KEY_FILE) ?: throw IOException("The folder does not hold the sync data")
+        return provider.list(DEVICES).mapNotNull { id ->
+            val path = "$DEVICES/$id"
+            val plain = provider.read(path)?.let { SyncCrypto.open(dataKey, path, it) } ?: return@mapNotNull null
+            DeviceBackup.parse(String(plain, Charsets.UTF_8))?.let { id to it }
+        }.toMap()
+    }
+
     companion object {
         /** The data key, locked with the password (see [SyncCrypto.keyFile]). */
         const val KEY_FILE = "key"
         const val BOOKMARKS = "Bookmarks"
+        const val DEVICES = "Devices"
 
         /**
          * The state after a sync: what [local] recorded before, brought up to date with the [tree] on screen, then

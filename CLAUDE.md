@@ -106,7 +106,7 @@ Bookmark sync and configuration backup between devices.
 Epicormick/
   <key file>              salt, Argon2id parameters, wrapped data key
   Bookmarks/<device-id>   each device writes only its own file
-  Devices/<device-id>/    that device's settings, user agent rules, name
+  Devices/<device-id>     one file: that device's name, type, settings, user agent rules
 ```
 
 Device ids are random. Each device reads every bookmark file, merges, and writes the result to its own file, so
@@ -160,7 +160,14 @@ no two devices write the same bookmark data.
 - 0.0.8 test build (not published) on tablet and phone. Thomas confirmed 2026-12-09: sync works from the tablet to
   the phone (folder `.epicormick` copied across). And back (2026-12-09): an addition, a deletion and a move made on the phone all arrived on the tablet. The password dialog now names the picked
   folder (added after a wrong pick; not yet seen on a device).
-- Not built: settings and user agent backup/restore, change or reset of the password, forget a device, cloud providers.
+- Settings and user agent backup (`DeviceBackup`, format 2; `AppBackupSource`), design by Thomas: each device has a
+  "latest" entry, updated automatically, and up to 30 snapshots, made by "Sync now" (not if nothing changed since the newest) and before every restore, always (a
+  restore without a saved restore point changes nothing). Settings > Sync > "Restore settings": pick a device (this
+  one included), then a snapshot. A restore replaces settings and user agent rules; never the download folder; from
+  another device, desktop sites only between the same type and the private tabs' lock is never switched off; own
+  snapshots restore exactly. Bookmarks are not in snapshots. 0.0.10 test build: Thomas confirmed restoring the
+  tablet's own snapshots works; restoring from another device not tried.
+- Not built: change or reset of the password, forget a device, cloud providers.
 
 ### Open: how to reach the providers (check before building)
 

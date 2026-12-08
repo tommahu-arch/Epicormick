@@ -7,10 +7,12 @@ package org.epicormick.browser
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.epicormick.browser.bookmarks.BookmarkTree
 import org.epicormick.browser.bookmarks.BookmarkTree.Companion.ROOT_ID
 import org.epicormick.browser.sync.Argon2Cost
+import org.epicormick.browser.sync.Snapshot
 import org.epicormick.browser.sync.SyncProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -45,12 +47,22 @@ class SyncManagerTest {
     private val cloud = Memory()
     private var clock = 100L
 
+    private class Config(private val name: String) : BackupSource {
+        var mine = DeviceConfig(name, tablet = false, mapOf("engine" to name), "")
+        override fun current() = mine
+        override fun restore(snapshot: Snapshot, tablet: Boolean, own: Boolean) {
+            mine = mine.copy(settings = snapshot.settings, userAgents = snapshot.userAgents)
+        }
+        override val changes = emptyFlow<Unit>()
+    }
+
     private inner class Device(name: String, val disk: Disk = Disk(), val vault: Vault = Vault()) {
+        val config = Config(name)
         private var next = 0
         val bookmarks = BookmarkManager(disk, CoroutineScope(Dispatchers.Unconfined), 0) { "$name${next++}" }
         val sync = SyncManager(
             bookmarks, vault, { cloud }, CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined,
-            now = { clock++ }, cost = Argon2Cost(memoryKiB = 64, iterations = 1),
+            now = { clock++ }, cost = Argon2Cost(memoryKiB = 64, iterations = 1), backups = config,
         )
         val titles get() = bookmarks.tree.value.children(ROOT_ID).map { it.title }
         fun add(title: String) = bookmarks.addBookmark(ROOT_ID, title, "https://$title.example/")
@@ -129,5 +141,36 @@ class SyncManagerTest {
         assertNull(a.vault.dataKey)
         assertNull(a.vault.state)
         assertEquals(files, cloud.files.size)
+    }
+
+    @Test fun `a restore saves the present settings first, so one can go back`() = runBlocking {
+        val a = Device("a")
+        a.enable()
+        val b = Device("b")
+        b.enable()
+        val (own, other) = b.sync.devices()!!
+        assertEquals(listOf(true, false), listOf(own.own, other.own))
+        assertEquals(emptyList<Snapshot>(), own.backup.saved) // automatic syncs make no snapshot
+        assertEquals("b", b.config.mine.settings["engine"]) // nothing is applied unasked
+
+        assertNull(b.sync.restore(other, other.backup.latest))
+        assertEquals("a", b.config.mine.settings["engine"])
+        val point = b.sync.devices()!!.first().backup.saved.single()
+        assertEquals("Before restore from a", point.note)
+
+        assertNull(b.sync.restore(b.sync.devices()!!.first(), point))
+        assertEquals("b", b.config.mine.settings["engine"])
+    }
+
+    @Test fun `sync now keeps a snapshot, and no restore happens without a restore point`() = runBlocking {
+        val a = Device("a")
+        a.enable()
+        a.sync.syncNow(keepSnapshot = true)
+        val device = a.sync.devices()!!.single()
+        assertEquals(1, device.backup.saved.size)
+        a.config.mine = a.config.mine.copy(settings = mapOf("engine" to "changed"))
+        cloud.offline = true
+        assertNotNull(a.sync.restore(device, device.backup.saved.single()))
+        assertEquals("changed", a.config.mine.settings["engine"])
     }
 }

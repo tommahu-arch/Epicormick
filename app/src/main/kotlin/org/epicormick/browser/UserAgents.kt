@@ -173,6 +173,8 @@ class SiteAgents(private val storage: SiteAgentStorage) {
 
     fun remember(site: String, choice: UaChoice) = change { it.set(site, choice) }
     fun forget(site: String) = change { it.remove(site) }
+    /** Puts [rules] in place of all the present ones (a restore). */
+    fun replaceAll(rules: SiteUserAgents) = change { rules }
     /** From a page's dialog: see [SiteUserAgents.remember]. */
     fun update(previous: String?, next: String?, choice: UaChoice) = change { it.remember(previous, next, choice) }
     fun edit(old: String, new: String, choice: UaChoice) = change { it.edit(old, new, choice) }

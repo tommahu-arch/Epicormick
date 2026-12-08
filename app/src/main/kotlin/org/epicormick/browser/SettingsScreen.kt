@@ -113,7 +113,7 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit, modifier: Modifier
             }
         }
         if (settings.startPage == StartPage.Custom) {
-            var address by remember { mutableStateOf(settings.customStartPage) }
+            var address by remember(settings.customStartPage) { mutableStateOf(settings.customStartPage) }
             val invalid = address.isNotBlank() && pageAddress(address) == null
             androidx.compose.material3.OutlinedTextField(
                 value = address,

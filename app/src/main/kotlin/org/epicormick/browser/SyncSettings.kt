@@ -10,6 +10,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +41,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import org.epicormick.browser.sync.Snapshot
 
 private const val MIN_PASSWORD = 10
 
@@ -55,6 +58,8 @@ fun SyncSettings(downloadFolder: String?) {
     var chosen by remember { mutableStateOf<Chosen?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     val enabled = status.folder != null
+    var restoring by remember { mutableStateOf(false) }
+    var restored by remember { mutableStateOf<String?>(null) } // what the last restore said
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) {
@@ -87,9 +92,9 @@ fun SyncSettings(downloadFolder: String?) {
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text("Sync bookmarks", style = MaterialTheme.typography.bodyLarge)
+            Text("Sync and backup", style = MaterialTheme.typography.bodyLarge)
             Text(
-                "Through a folder on this device, encrypted with your password. A test version: cloud accounts come later. Turning it off leaves the files where they are.",
+                "Shares bookmarks between devices and backs up this device's settings and user agents, through a folder on this device, encrypted with your password. A test version: cloud accounts come later. Turning it off leaves the files where they are.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -109,7 +114,23 @@ fun SyncSettings(downloadFolder: String?) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         status.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        TextButton(onClick = sync::requestSync, enabled = !status.working) { Text("Sync now") }
+        TextButton(onClick = sync::syncByHand, enabled = !status.working) { Text("Sync now") }
+        TextButton(onClick = { restoring = true; notice = null }) { Text("Restore settings\u2026") }
+    }
+
+    restored?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    if (restoring) {
+        RestoreDialog(
+            load = sync::devices,
+            onRestore = { device, snapshot ->
+                restoring = false
+                scope.launch {
+                    restored = sync.restore(device, snapshot)
+                        ?: "Settings restored. The previous ones are saved as a snapshot of this device."
+                }
+            },
+            onDismiss = { restoring = false },
+        )
     }
 
     chosen?.let { target ->
@@ -125,6 +146,89 @@ fun SyncSettings(downloadFolder: String?) {
         )
     }
 }
+
+/** Pick a device, then one of its snapshots; nothing changes before the last confirmation. */
+@Composable
+private fun RestoreDialog(
+    load: suspend () -> List<BackedUpDevice>?,
+    onRestore: (BackedUpDevice, Snapshot) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var loaded by remember { mutableStateOf(false) }
+    var devices by remember { mutableStateOf<List<BackedUpDevice>?>(null) }
+    var device by remember { mutableStateOf<BackedUpDevice?>(null) }
+    var snapshot by remember { mutableStateOf<Snapshot?>(null) }
+    LaunchedEffect(Unit) { devices = load(); loaded = true }
+
+    val from = device
+    val picked = snapshot
+    if (from != null && picked != null) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Restore this snapshot?") },
+            text = {
+                Text(
+                    "${from.backup.name}, ${timeLabel(picked.savedAt)}.\n\nIts settings and remembered user agents " +
+                        "replace the ones here. The present ones are saved first, as a snapshot of this device. " +
+                        "The download folder is not touched." +
+                        if (from.own) "" else " Desktop sites is copied only from the same kind of device, and the " +
+                            "private tabs' lock is never switched off.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { onRestore(from, picked) }) { Text("Restore") } },
+            dismissButton = { TextButton(onClick = { snapshot = null }) { Text("Back") } },
+        )
+        return
+    }
+
+    @Composable
+    fun Entry(title: String, detail: String, onClick: () -> Unit) {
+        Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (detail.isNotEmpty()) {
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(from?.backup?.name ?: "Restore settings") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                val list = devices
+                when {
+                    !loaded -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    list == null -> Text("The folder cannot be read.")
+                    list.isEmpty() -> Text("No device has a backup in this folder yet.")
+                    from == null -> for (d in list) {
+                        val kind = if (d.backup.tablet) "Tablet" else "Phone"
+                        val count = d.backup.saved.size
+                        Entry(
+                            d.backup.name + if (d.own) " (this device)" else "",
+                            "$kind \u00b7 $count ${if (count == 1) "snapshot" else "snapshots"}",
+                        ) { device = d }
+                    }
+                    else -> {
+                        // This device's latest is what it has now: nothing to go back to.
+                        if (!from.own) {
+                            Entry("Latest", timeLabel(from.backup.latest.savedAt)) { snapshot = from.backup.latest }
+                        }
+                        for (s in from.backup.saved) Entry(timeLabel(s.savedAt), s.note) { snapshot = s }
+                        if (from.own && from.backup.saved.isEmpty()) Text("No snapshot yet. \u201cSync now\u201d makes one.")
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = { if (from == null) onDismiss() else device = null }) { Text(if (from == null) "Cancel" else "Back") }
+        },
+    )
+}
+
+private fun timeLabel(ms: Long): String =
+    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(ms))
 
 /** Creates a password (typed twice) or asks for the folder's one. [unlock] returns why it did not work, or null. */
 @Composable

@@ -108,6 +108,7 @@ class EpicormickApp : Application() {
             vault = AndroidSyncVault(this),
             providerFor = { folder -> LocalFolderProvider(this, folder) },
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            backups = AppBackupSource(this, settings, siteAgents),
         ).also { it.watch() }
     }
 

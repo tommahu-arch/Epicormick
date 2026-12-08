@@ -19,6 +19,10 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.merge
+import org.epicormick.browser.sync.Snapshot
+import org.epicormick.browser.useragent.SiteUserAgents
 import org.epicormick.browser.sync.SyncProvider
 
 /**
@@ -191,4 +195,28 @@ class AndroidSyncVault(context: Context) : SyncVault {
         const val ALIAS = "epicormick-sync"
         const val NONCE = 12
     }
+}
+
+/** The settings and the remembered user agents of this device. Nothing from private tabs is in either. */
+class AppBackupSource(
+    private val context: Context,
+    private val settings: SettingsStore,
+    private val siteAgents: SiteAgents,
+) : BackupSource {
+    private val tablet get() = context.resources.configuration.smallestScreenWidthDp >= 600
+
+    override fun current() = DeviceConfig(
+        name = android.provider.Settings.Global.getString(context.contentResolver, android.provider.Settings.Global.DEVICE_NAME)
+            ?: android.os.Build.MODEL,
+        tablet = tablet,
+        settings = settings.export(),
+        userAgents = siteAgents.rules.value.serialize(),
+    )
+
+    override fun restore(snapshot: Snapshot, tablet: Boolean, own: Boolean) {
+        settings.restore(snapshot.settings, sameType = own || tablet == this.tablet, exact = own)
+        SiteUserAgents.parse(snapshot.userAgents)?.let(siteAgents::replaceAll)
+    }
+
+    override val changes: Flow<*> get() = merge(settings.settings, siteAgents.rules)
 }
