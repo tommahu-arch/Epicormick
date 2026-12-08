@@ -216,4 +216,17 @@ class BookmarkTreeTest {
     @Test fun `a bookmark without a url is refused on parse`() {
         assertNull(BookmarkTree.parse("epicormick-bookmarks 1\nF\troot\t\tRoot\t\nB\tb\troot\tT\t\n"))
     }
+
+    @Test fun `search looks in every folder, by title and address, title matches first`() {
+        val tree = BookmarkTree.INITIAL
+            .addFolder("f", null, "Linux")
+            .addFolder("g", "f", "Distros")
+            .addBookmark("a", "g", "Wiki", "https://wiki.archlinux.org/")
+            .addBookmark("b", BookmarkTree.ROOT_ID, "Arch news", "https://example.org/")
+        assertEquals(listOf("b", "a"), tree.search("ARCH").map { it.id })
+        assertEquals(listOf("a"), tree.search("wiki linux").map { it.id })
+        assertEquals(listOf("g"), tree.search("distro").map { it.id })
+        assertEquals(emptyList<Item>(), tree.search("  "))
+        assertEquals(emptyList<Item>(), tree.search("nothing"))
+    }
 }

@@ -96,6 +96,24 @@ class BookmarkTree private constructor(private val byId: Map<String, Item>) {
     fun findByUrl(url: String): Item.Bookmark? =
         byId.values.filterIsInstance<Item.Bookmark>().filter { it.url == url }.minByOrNull { it.order }
 
+    /**
+     * Folders and bookmarks anywhere in the tree that contain every word of [query], ignoring case: in the title,
+     * or for a bookmark in its address. Title matches come first; otherwise tree order. Blank query: nothing.
+     */
+    fun search(query: String): List<Item> {
+        val words = query.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return emptyList()
+        fun String.hasAll() = words.all { contains(it, ignoreCase = true) }
+        fun inOrder(parent: String?): List<Item> = children(parent).flatMap { listOf(it) + inOrder(it.id) }
+        val found = inOrder(null).filter {
+            when (it) {
+                is Item.Folder -> it.title.hasAll()
+                is Item.Bookmark -> "${it.title} ${it.url}".hasAll()
+            }
+        }
+        return found.sortedBy { if (it.title.hasAll()) 0 else 1 }
+    }
+
     /** Adds a folder as the last child of [parentId] (null = a new ribbon folder). */
     fun addFolder(id: String, parentId: String?, title: String, icon: String? = null): BookmarkTree {
         requireNewId(id)

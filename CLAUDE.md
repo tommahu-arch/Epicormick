@@ -262,6 +262,14 @@ settings tab work.
 (`History.suggest`, `AddressSuggestions`, under the address bar; Go still submits what was typed; icons only from
 the cache, so typing sends nothing). Hand test results not reported.
 
+**v0.0.7 published (2026-12-08)**, on Thomas's go-ahead: GeckoView 162.0.20261204170453; magnifier above the
+speed dial ribbon (`BookmarkTree.search`); panes under `COMPACT_WIDTH` (700 dp: phones, narrow split) put the address
+bar on its own row above the pill; there, reload/stop, bookmark, copy and share are in `AddressActions`, a popup shown
+while the address has focus and nothing is typed (asked for by Thomas). `desktopSite` defaults to true only when
+`smallestScreenWidthDp >= 600`. Narrow panes also have thinner bars (40 dp buttons, 2 dp margins). Pill without a background, only the address bar keeps one (Thomas). Search engine
+badge shows the engine's own favicon, fetched at run time (logos are not shipped). The same APK was installed on the tablet and on Thomas's phone (SM-S918B, used for
+the narrow layout; the spec's target device is still the tablet). Hand test results not reported.
+
 Known gaps and ideas: no per-site tracking-protection exception (no API found in GeckoView 161); translate
 target is always the device language; the themed (monochrome) icon is gone; lint still reports warnings (old
 target API, KTX hints), no errors.

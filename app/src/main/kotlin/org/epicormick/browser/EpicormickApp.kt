@@ -59,7 +59,11 @@ class EpicormickApp : Application() {
     val privateLock = PrivateLock()
 
     val settings: SettingsStore by lazy {
-        SettingsStore(PrefsBacking(getSharedPreferences("epicormick", MODE_PRIVATE)))
+        SettingsStore(
+            PrefsBacking(getSharedPreferences("epicormick", MODE_PRIVATE)),
+            // Android's usual line between phone and tablet: the shorter side is at least 600 dp.
+            defaultDesktopSite = resources.configuration.smallestScreenWidthDp >= 600,
+        )
     }
 
     /** Whether Mozilla has published a newer engine than the one built in. */

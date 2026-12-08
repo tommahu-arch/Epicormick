@@ -64,4 +64,11 @@ class AppSettingsTest {
         assertEquals(SearchEngine.Google, SettingsStore(backing).settings.value.privateSearchEngine)
         assertEquals(SearchEngine.Google, SettingsStore(backing).settings.value.searchEngine) // the standard one is still its default
     }
+
+    @Test fun `a phone asks for mobile sites until the user chooses`() {
+        val backing = MapBacking()
+        assertEquals(false, SettingsStore(backing, defaultDesktopSite = false).settings.value.desktopSite)
+        SettingsStore(backing, defaultDesktopSite = false).setDesktopSite(true)
+        assertEquals(true, SettingsStore(backing, defaultDesktopSite = false).settings.value.desktopSite)
+    }
 }

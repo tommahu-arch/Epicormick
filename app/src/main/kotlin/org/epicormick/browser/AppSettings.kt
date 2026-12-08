@@ -25,7 +25,7 @@ data class AppSettings(
     val askBeforeDownload: Boolean = true,
     /** Fingerprint (or screen lock) before the private tabs are shown. */
     val requirePrivateLock: Boolean = true,
-    /** New tabs ask sites for their desktop version. On a tablet that is what sites should show. */
+    /** New tabs ask sites for their desktop version. By default on a tablet, not on a phone. */
     val desktopSite: Boolean = true,
     /** Firefox's Enhanced Tracking Protection level. */
     val trackingProtection: org.epicormick.browser.engine.TrackingProtection = org.epicormick.browser.engine.TrackingProtection.Standard,
@@ -47,7 +47,11 @@ class PrefsBacking(private val prefs: SharedPreferences) : SettingsBacking {
 }
 
 /** The settings as a flow for the UI; every change is saved at once. */
-class SettingsStore(private val backing: SettingsBacking) {
+class SettingsStore(
+    private val backing: SettingsBacking,
+    /** What [AppSettings.desktopSite] is until the user chooses: true on a tablet. */
+    private val defaultDesktopSite: Boolean = true,
+) {
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
@@ -59,7 +63,7 @@ class SettingsStore(private val backing: SettingsBacking) {
         downloadFolder = backing.getString(DOWNLOAD_FOLDER)?.takeIf { it.isNotBlank() },
         askBeforeDownload = backing.getBoolean(ASK_BEFORE_DOWNLOAD, true),
         requirePrivateLock = backing.getBoolean(PRIVATE_LOCK, true),
-        desktopSite = backing.getBoolean(DESKTOP_SITE, true),
+        desktopSite = backing.getBoolean(DESKTOP_SITE, defaultDesktopSite),
         trackingProtection = org.epicormick.browser.engine.TrackingProtection.entries
             .firstOrNull { it.name == backing.getString(TRACKING_PROTECTION) } ?: org.epicormick.browser.engine.TrackingProtection.Standard,
     )

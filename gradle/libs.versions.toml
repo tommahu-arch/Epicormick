@@ -1,8 +1,8 @@
 [versions]
 agp = "9.4.1"
 kotlin = "2.4.20"
-# Checked on maven.mozilla.org 2026-12-05 (latest release at that date)
-geckoview = "161.0.20261130185826"
+# Checked on maven.mozilla.org 2026-12-08 (latest release at that date)
+geckoview = "162.0.20261204170453"
 composeBom = "2026.11.01"
 activityCompose = "1.13.0"
 lifecycle = "2.11.1"
