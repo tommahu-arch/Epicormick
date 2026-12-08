@@ -166,7 +166,7 @@ no two devices write the same bookmark data.
   one included), then a snapshot. A restore replaces settings and user agent rules; never the download folder; from
   another device, desktop sites only between the same type and the private tabs' lock is never switched off; own
   snapshots restore exactly. Bookmarks are not in snapshots. 0.0.10 test build: Thomas confirmed restoring the
-  tablet's own snapshots works; restoring from another device not tried.
+  tablet's own snapshots works; and (2026-12-09) restoring the phone's settings on the tablet works.
 - Not built: change or reset of the password, forget a device, cloud providers.
 
 ### Open: how to reach the providers (check before building)
