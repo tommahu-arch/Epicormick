@@ -40,6 +40,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -67,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.epicormick.browser.bookmarks.BookmarkTree
 import org.epicormick.browser.bookmarks.BookmarkTree.Companion.ROOT_ID
 import org.epicormick.browser.bookmarks.Item
 
@@ -79,6 +87,9 @@ fun SpeedDial(
     manager: BookmarkManager,
     favicons: FaviconStore,
     onOpen: (String) -> Unit,
+    /** What is searched for in all folders; null when the search is closed. Held by the caller, for Back. */
+    query: String?,
+    onQuery: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tree by manager.tree.collectAsStateWithLifecycle()
@@ -172,11 +183,28 @@ fun SpeedDial(
     }
 
     Column(modifier = modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp)) {
+        SearchRow(query, onQuery)
+        if (query != null && query.isNotBlank()) {
+            SearchResults(
+                tree = tree,
+                results = tree.search(query),
+                favicons = favicons,
+                onOpen = { item ->
+                    when (item) {
+                        is Item.Bookmark -> onOpen(item.url)
+                        is Item.Folder -> folderId = item.id
+                    }
+                    onQuery(null)
+                },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+            return@Column
+        }
         LazyRow(
             state = ribbonState,
             userScrollEnabled = dragId == null,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
         ) {
             items(tree.ribbon(), key = { it.id }) { f ->
                 Box(modifier = lift(f.id, onRibbon = true)) {
@@ -307,6 +335,79 @@ fun SpeedDial(
                 },
                 dismissButton = { TextButton(onClick = { removing = null }) { Text("No") } },
             )
+        }
+    }
+}
+
+/** The magnifier above the ribbon; tapping it opens the field that searches every folder. */
+@Composable
+private fun SearchRow(query: String?, onQuery: (String?) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.End,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    ) {
+        if (query == null) {
+            IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Search, contentDescription = "Search bookmarks") }
+        } else {
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+            TextField(
+                value = query,
+                onValueChange = onQuery,
+                singleLine = true,
+                placeholder = { Text("Search all folders") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    IconButton(onClick = { onQuery(null) }) { Icon(Icons.Default.Close, contentDescription = "Close search") }
+                },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+        }
+    }
+}
+
+/** What the search found, each with the folder it is in. */
+@Composable
+private fun SearchResults(
+    tree: BookmarkTree,
+    results: List<Item>,
+    favicons: FaviconStore,
+    onOpen: (Item) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (results.isEmpty()) {
+        Box(modifier) { Text("Nothing found", modifier = Modifier.padding(16.dp)) }
+        return
+    }
+    LazyColumn(modifier) {
+        items(results, key = { it.id }) { item ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().clickable { onOpen(item) }.heightIn(min = 56.dp).padding(8.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp)) {
+                    when (item) {
+                        is Item.Folder -> FolderGlyph(Modifier.size(28.dp))
+                        is Item.Bookmark -> Favicon(favicons, item)
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val path = tree.ancestors(item.id).reversed().mapNotNull { tree[it]?.title }.joinToString(" / ")
+                    val detail = listOfNotNull(path.ifEmpty { null }, (item as? Item.Bookmark)?.url).joinToString(" \u00b7 ")
+                    if (detail.isNotEmpty()) {
+                        Text(
+                            detail,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -170,7 +170,7 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit, modifier: Modifier
         Section("Websites")
         SwitchRow(
             title = "Request desktop sites",
-            description = "New tabs ask for the desktop version of a site. Some sites show an app promotion instead of the login page on the mobile version. Each tab can pick another user agent in the \u22ee menu.",
+            description = "New tabs ask for the desktop version of a site (on by default on tablets, off on phones). Some sites show an app promotion instead of the login page on the mobile version. Each tab can pick another user agent in the \u22ee menu.",
             checked = settings.desktopSite,
             onChange = store::setDesktopSite,
         )

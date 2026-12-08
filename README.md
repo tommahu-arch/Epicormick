@@ -43,6 +43,16 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.7
+
+- A magnifier above the bookmark folders searches all folders, by name and address.
+- On narrow screens (phones, narrow split panes) the address bar has its own row above the pill, and both are thinner.
+  Reload, bookmark, copy and share appear under it when the address is tapped.
+- Phones ask for the mobile version of sites by default; tablets for the desktop one (Settings > Websites).
+- The search engine button shows the engine's own icon, fetched from its site.
+- The pill's buttons have no background any more; only the address bar does.
+- GeckoView updated to Firefox 162.
+
 ### 0.0.6
 
 - Typing in the address bar lists matching pages from the history (searched on the device).

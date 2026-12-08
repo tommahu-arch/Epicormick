@@ -24,10 +24,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import android.content.res.Configuration
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -82,6 +84,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -429,6 +433,9 @@ private fun BrowserPane(
     var bookmarkDraft by remember { mutableStateOf<BookmarkDraft?>(null) }
     // What the user has typed in the address bar (null when not typing), and the history pages matching it.
     var typedAddress by remember { mutableStateOf<String?>(null) }
+    var addressFocused by remember { mutableStateOf(false) }
+    // Set by the layout below: a narrow address bar shows its page buttons in a popup while it has the focus.
+    var actionsShown by remember { mutableStateOf(false) }
     val visited by history.history.collectAsStateWithLifecycle()
     val suggestions by produceState(emptyList<HistoryEntry>(), typedAddress, visited) {
         val typed = typedAddress
@@ -436,6 +443,8 @@ private fun BrowserPane(
         value = if (typed == null) emptyList() else withContext(Dispatchers.Default) { visited.suggest(typed, System.currentTimeMillis()) }
     }
     var linkPress by remember { mutableStateOf<LinkPress?>(null) }
+    // The speed dial's search over all bookmark folders (null = closed).
+    var dialQuery by remember(tabId) { mutableStateOf<String?>(null) }
 
     DisposableEffect(tab) {
         linkPress = null
@@ -465,11 +474,13 @@ private fun BrowserPane(
         backHandlers.handlers[index] = {
             when {
                 typedAddress != null && suggestions.isNotEmpty() -> focusManager.clearFocus()
+                actionsShown -> focusManager.clearFocus()
                 findOpen -> findOpen = false
                 aboutOpen -> aboutOpen = false
                 downloadsOpen -> downloadsOpen = false
                 historyOpen -> historyOpen = false
                 treeOpen -> treeOpen = false
+                blank && !isSettings && dialQuery != null -> dialQuery = null
                 isSettings -> manager.closeSettings(tabId)
                 state.canGoBack -> tab.goBack()
                 // Nothing to go back to in a split view: close the split (both tabs stay open).
@@ -563,9 +574,70 @@ private fun BrowserPane(
         if (blank) tab.load(target) else { treeOpen = false; manager.newChild(uri = target) }
         focusManager.clearFocus()
     }
-    Column(modifier = modifier.fillMaxSize().paneFocus()) {
+    val bookmarkPage: () -> Unit = {
+        val existing = bookmarkTree.findByUrl(state.url)
+        bookmarkDraft = BookmarkDraft(
+            title = existing?.title ?: state.title.ifEmpty { state.url },
+            url = state.url,
+            existingId = existing?.id,
+        )
+    }
+    val share: () -> Unit = { shareText(appContext, state.url, state.title) }
+    val copyUrl: () -> Unit = {
+        copyToClipboard(appContext, "address", state.url)
+        // From Android 13 the system shows what was copied.
+        if (android.os.Build.VERSION.SDK_INT < 33) {
+            android.widget.Toast.makeText(appContext, "Address copied", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    BoxWithConstraints(modifier = modifier.fillMaxSize().paneFocus()) {
+    // A phone, or a narrow split pane: the address bar cannot share a row with the pill.
+    val compact = maxWidth < COMPACT_WIDTH
+    // Gone once typing starts, so the suggestions get the room.
+    val showActions = compact && addressFocused && typedAddress == null && !blank && !isSettings
+    SideEffect { actionsShown = showActions }
+    // There the two bars are thinner: smaller buttons and less room around them.
+    val buttonSize = if (compact) COMPACT_BUTTON else LocalMinimumInteractiveComponentSize.current
+    val addressBar: @Composable (Modifier) -> Unit = { barModifier ->
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides buttonSize) {
+        AddressBar(
+            url = state.url.takeIf { it != "about:blank" }.orEmpty(),
+            tabId = tabId,
+            loading = state.loading,
+            secure = state.secure,
+            siteInfo = state.url.startsWith("http"),
+            blockedCount = state.blocked.values.sum(),
+            onSiteInfo = { siteInfoOpen = true },
+            isPrivate = isPrivate,
+            shield = adState.status == AdBlockStatus.Enabled && !blank,
+            shieldBadge = badges[tab].orEmpty(),
+            onShield = { adBlock.openPanel(tab) },
+            bookmarked = bookmarkTree.findByUrl(state.url) != null,
+            canBookmark = !blank,
+            compact = compact,
+            onShare = share,
+            onCopyUrl = copyUrl,
+            onBookmark = bookmarkPage,
+            onFocus = { addressFocused = it },
+            focusRequester = addressFocus,
+            engine = searchEngine,
+            favicons = favicons,
+            onEngine = { engineOverride = it },
+            onSubmit = { text ->
+                resolveInput(text, searchEngine)?.let(openFromAddressBar) ?: focusManager.clearFocus()
+            },
+            onTyped = { typedAddress = it },
+            onStop = tab::stop,
+            onReload = tab::reload,
+            modifier = barModifier,
+        )
+    }
+    }
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (compact) addressBar(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp))
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides buttonSize) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = if (compact) 4.dp else 8.dp, vertical = if (compact) 2.dp else 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -637,54 +709,18 @@ private fun BrowserPane(
                 onBack = tab::goBack,
                 onForward = tab::goForward,
             )
-            AddressBar(
-                url = state.url.takeIf { it != "about:blank" }.orEmpty(),
-                tabId = tabId,
-                loading = state.loading,
-                secure = state.secure,
-                siteInfo = state.url.startsWith("http"),
-                blockedCount = state.blocked.values.sum(),
-                onSiteInfo = { siteInfoOpen = true },
-                isPrivate = isPrivate,
-                shield = adState.status == AdBlockStatus.Enabled && !blank,
-                shieldBadge = badges[tab].orEmpty(),
-                onShield = { adBlock.openPanel(tab) },
-                bookmarked = bookmarkTree.findByUrl(state.url) != null,
-                canBookmark = !blank,
-                onShare = { shareText(appContext, state.url, state.title) },
-                onCopyUrl = {
-                    copyToClipboard(appContext, "address", state.url)
-                    // From Android 13 the system shows what was copied.
-                    if (android.os.Build.VERSION.SDK_INT < 33) {
-                        android.widget.Toast.makeText(appContext, "Address copied", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                },
-                onBookmark = {
-                    val existing = bookmarkTree.findByUrl(state.url)
-                    bookmarkDraft = BookmarkDraft(
-                        title = existing?.title ?: state.title.ifEmpty { state.url },
-                        url = state.url,
-                        existingId = existing?.id,
-                    )
-                },
-                focusRequester = addressFocus,
-                engine = searchEngine,
-                onEngine = { engineOverride = it },
-                onSubmit = { text ->
-                    resolveInput(text, searchEngine)?.let(openFromAddressBar) ?: focusManager.clearFocus()
-                },
-                onTyped = { typedAddress = it },
-                onStop = tab::stop,
-                onReload = tab::reload,
-                modifier = Modifier.weight(1f),
-            )
+            if (!compact) addressBar(Modifier.weight(1f))
+        }
         }
         // The progress bar, the tree and the undo notice overlay the page, so none of them shifts it.
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             TabView(tab, modifier = Modifier.fillMaxSize())
             // A new tab shows the speed dial over the (empty) page; typing an address replaces it.
             if (blank && !isSettings) {
-                SpeedDial(bookmarks, favicons, onOpen = tab::load, modifier = Modifier.fillMaxSize())
+                SpeedDial(
+                    bookmarks, favicons, onOpen = tab::load, query = dialQuery, onQuery = { dialQuery = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
             if (findOpen) {
                 FindBar(tab, findTick, onClose = { findOpen = false }, modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
@@ -736,6 +772,18 @@ private fun BrowserPane(
                     modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
+            if (showActions && !treeOpen) {
+                AddressActions(
+                    loading = state.loading,
+                    bookmarked = bookmarkTree.findByUrl(state.url) != null,
+                    onStop = { focusManager.clearFocus(); tab.stop() },
+                    onReload = { focusManager.clearFocus(); tab.reload() },
+                    onBookmark = { focusManager.clearFocus(); bookmarkPage() },
+                    onCopyUrl = { focusManager.clearFocus(); copyUrl() },
+                    onShare = { focusManager.clearFocus(); share() },
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
+                )
+            }
             if (treeOpen) {
                 TabTreePanel(
                     tabs = tabs,
@@ -757,6 +805,7 @@ private fun BrowserPane(
                 )
             }
         }
+    }
     }
 }
 
@@ -848,6 +897,10 @@ private fun UndoBar(
 
 private const val UNDO_WINDOW_MS = 8_000L
 
+/** Narrower than this, the address bar moves to its own row. Half of the tablet in landscape stays above it. */
+private val COMPACT_WIDTH = 700.dp
+private val COMPACT_BUTTON = 40.dp
+
 @Composable
 private fun TabView(tab: BrowserTab, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -896,164 +949,158 @@ private fun Pill(
     onBack: () -> Unit,
     onForward: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = if (isPrivate) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surface,
-        tonalElevation = 6.dp,
-        shadowElevation = 4.dp,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-            // [n]: expands the tab tree
-            IconButton(onClick = onToggleTree) {
-                val color = if (treeOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(26.dp).border(2.dp, color, RoundedCornerShape(7.dp)),
-                ) {
-                    Text(
-                        text = tabCount.toString(),
-                        color = color,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                    )
-                }
-            }
-            // +: new child of the current tab, with the address bar focused
-            IconButton(onClick = onNewTab) { Icon(Icons.Default.Add, contentDescription = "New tab") }
-            // Ghost: grey = classic tabs are shown, white = private tabs are shown
-            IconButton(onClick = onTogglePrivate) {
-                GhostGlyph(
-                    color = if (isPrivate) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                    modifier = Modifier.size(24.dp),
+    // No background of its own: only the address bar is drawn as an island.
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+        // [n]: expands the tab tree
+        IconButton(onClick = onToggleTree) {
+            val color = if (treeOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(26.dp).border(2.dp, color, RoundedCornerShape(7.dp)),
+            ) {
+                Text(
+                    text = tabCount.toString(),
+                    color = color,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
                 )
             }
-            // Home: the speed dial (bookmark page), in the current tab
-            IconButton(onClick = onHome) { Icon(Icons.Default.Home, contentDescription = "Home") }
-            var menuOpen by remember { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Tab menu")
+        }
+        // +: new child of the current tab, with the address bar focused
+        IconButton(onClick = onNewTab) { Icon(Icons.Default.Add, contentDescription = "New tab") }
+        // Ghost: grey = classic tabs are shown, white = private tabs are shown
+        IconButton(onClick = onTogglePrivate) {
+            GhostGlyph(
+                color = if (isPrivate) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        // Home: the speed dial (bookmark page), in the current tab
+        IconButton(onClick = onHome) { Icon(Icons.Default.Home, contentDescription = "Home") }
+        var menuOpen by remember { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(Icons.Default.MoreVert, contentDescription = "Tab menu")
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Back") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) },
+                    enabled = canGoBack,
+                    onClick = { menuOpen = false; onBack() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Forward") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) },
+                    enabled = canGoForward,
+                    onClick = { menuOpen = false; onForward() },
+                )
+                when (adBlock.status) {
+                    AdBlockStatus.Enabled -> DropdownMenuItem(
+                        text = { Text("uBlock Origin: on (turn off)") },
+                        leadingIcon = { ShieldGlyph(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp)) },
+                        onClick = { menuOpen = false; onSetAdBlock(false) },
+                    )
+                    AdBlockStatus.Disabled -> DropdownMenuItem(
+                        text = { Text("uBlock Origin: off (turn on)") },
+                        leadingIcon = { ShieldGlyph(color = LocalContentColor.current.copy(alpha = 0.5f), modifier = Modifier.size(24.dp)) },
+                        onClick = { menuOpen = false; onSetAdBlock(true) },
+                    )
+                    else -> {}
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                if (isPrivate) {
                     DropdownMenuItem(
-                        text = { Text("Back") },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) },
-                        enabled = canGoBack,
-                        onClick = { menuOpen = false; onBack() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Forward") },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) },
-                        enabled = canGoForward,
-                        onClick = { menuOpen = false; onForward() },
-                    )
-                    when (adBlock.status) {
-                        AdBlockStatus.Enabled -> DropdownMenuItem(
-                            text = { Text("uBlock Origin: on (turn off)") },
-                            leadingIcon = { ShieldGlyph(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp)) },
-                            onClick = { menuOpen = false; onSetAdBlock(false) },
-                        )
-                        AdBlockStatus.Disabled -> DropdownMenuItem(
-                            text = { Text("uBlock Origin: off (turn on)") },
-                            leadingIcon = { ShieldGlyph(color = LocalContentColor.current.copy(alpha = 0.5f), modifier = Modifier.size(24.dp)) },
-                            onClick = { menuOpen = false; onSetAdBlock(true) },
-                        )
-                        else -> {}
-                    }
-                    if (isPrivate) {
-                        DropdownMenuItem(
-                            text = { Text("Close all private tabs") },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                            onClick = { menuOpen = false; onClosePrivate() },
-                        )
-                    }
-                    if (!isPrivate) {
-                        DropdownMenuItem(
-                            text = { Text("Recently closed tabs\u2026") },
-                            leadingIcon = { RestoreIcon() },
-                            enabled = closedCount > 0,
-                            onClick = { menuOpen = false; onClosedTabs() },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("History") },
-                        leadingIcon = { HistoryIcon() },
-                        onClick = { menuOpen = false; onHistory() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Find in page") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        onClick = { menuOpen = false; onFind() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (splitActive) "Close split view" else "Split view") },
-                        leadingIcon = { SplitIcon() },
-                        onClick = { menuOpen = false; onSplit() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Save as PDF") },
-                        leadingIcon = { PdfIcon() },
-                        onClick = { menuOpen = false; onSavePdf() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Print\u2026") },
-                        leadingIcon = { PrintIcon() },
-                        onClick = { menuOpen = false; onPrint() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Screenshot") },
-                        leadingIcon = { ScreenshotIcon() },
-                        onClick = { menuOpen = false; onScreenshot() },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                when (translation) {
-                                    TranslationStatus.Translated -> "Show original"
-                                    TranslationStatus.Translating -> "Translating\u2026"
-                                    TranslationStatus.Failed -> "Translate this page\u2026"
-                                    TranslationStatus.Idle -> "Translate this page\u2026"
-                                },
-                            )
-                        },
-                        leadingIcon = { TranslateIcon() },
-                        enabled = translation != TranslationStatus.Translating,
-                        onClick = { menuOpen = false; onTranslate() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("User agent: $userAgentLabel\u2026") },
-                        leadingIcon = { UserAgentIcon() },
-                        onClick = { menuOpen = false; onUserAgent() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Downloads") },
-                        leadingIcon = { DownloadIcon() },
-                        onClick = { menuOpen = false; onDownloads() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Extensions\u2026") },
-                        leadingIcon = { ExtensionsIcon() },
-                        onClick = { menuOpen = false; onExtensions() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Settings") },
-                        leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                        onClick = { menuOpen = false; onSettings() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("About") },
-                        leadingIcon = {
-                            if (engineOutdated) Icon(Icons.Default.Warning, contentDescription = "Engine out of date", tint = WarningYellow)
-                            else Icon(Icons.Default.Info, contentDescription = null)
-                        },
-                        onClick = { menuOpen = false; onAbout() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Exit") },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null) },
-                        onClick = { menuOpen = false; onExit() },
+                        text = { Text("Close all private tabs") },
+                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                        onClick = { menuOpen = false; onClosePrivate() },
                     )
                 }
+                if (!isPrivate) {
+                    DropdownMenuItem(
+                        text = { Text("Recently closed tabs\u2026") },
+                        leadingIcon = { RestoreIcon() },
+                        enabled = closedCount > 0,
+                        onClick = { menuOpen = false; onClosedTabs() },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("History") },
+                    leadingIcon = { HistoryIcon() },
+                    onClick = { menuOpen = false; onHistory() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Find in page") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    onClick = { menuOpen = false; onFind() },
+                )
+                DropdownMenuItem(
+                    text = { Text(if (splitActive) "Close split view" else "Split view") },
+                    leadingIcon = { SplitIcon() },
+                    onClick = { menuOpen = false; onSplit() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Save as PDF") },
+                    leadingIcon = { PdfIcon() },
+                    onClick = { menuOpen = false; onSavePdf() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Print\u2026") },
+                    leadingIcon = { PrintIcon() },
+                    onClick = { menuOpen = false; onPrint() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Screenshot") },
+                    leadingIcon = { ScreenshotIcon() },
+                    onClick = { menuOpen = false; onScreenshot() },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            when (translation) {
+                                TranslationStatus.Translated -> "Show original"
+                                TranslationStatus.Translating -> "Translating\u2026"
+                                TranslationStatus.Failed -> "Translate this page\u2026"
+                                TranslationStatus.Idle -> "Translate this page\u2026"
+                            },
+                        )
+                    },
+                    leadingIcon = { TranslateIcon() },
+                    enabled = translation != TranslationStatus.Translating,
+                    onClick = { menuOpen = false; onTranslate() },
+                )
+                DropdownMenuItem(
+                    text = { Text("User agent: $userAgentLabel\u2026") },
+                    leadingIcon = { UserAgentIcon() },
+                    onClick = { menuOpen = false; onUserAgent() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Downloads") },
+                    leadingIcon = { DownloadIcon() },
+                    onClick = { menuOpen = false; onDownloads() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Extensions\u2026") },
+                    leadingIcon = { ExtensionsIcon() },
+                    onClick = { menuOpen = false; onExtensions() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Settings") },
+                    leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    onClick = { menuOpen = false; onSettings() },
+                )
+                DropdownMenuItem(
+                    text = { Text("About") },
+                    leadingIcon = {
+                        if (engineOutdated) Icon(Icons.Default.Warning, contentDescription = "Engine out of date", tint = WarningYellow)
+                        else Icon(Icons.Default.Info, contentDescription = null)
+                    },
+                    onClick = { menuOpen = false; onAbout() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Exit") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null) },
+                    onClick = { menuOpen = false; onExit() },
+                )
             }
         }
     }
@@ -1074,6 +1121,7 @@ private fun AddressBar(
     onShield: () -> Unit,
     engine: SearchEngine,
     onEngine: (SearchEngine) -> Unit,
+    favicons: FaviconStore,
     bookmarked: Boolean,
     canBookmark: Boolean,
     onBookmark: () -> Unit,
@@ -1082,8 +1130,10 @@ private fun AddressBar(
     focusRequester: FocusRequester,
     onSubmit: (String) -> Unit,
     onTyped: (String?) -> Unit,
+    onFocus: (Boolean) -> Unit,
     onStop: () -> Unit,
     onReload: () -> Unit,
+    compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -1127,12 +1177,12 @@ private fun AddressBar(
             // The search engine: tap to pick another one for this tab.
             var engineMenu by remember { mutableStateOf(false) }
             Box {
-                IconButton(onClick = { engineMenu = true }) { EngineGlyph(engine) }
+                IconButton(onClick = { engineMenu = true }) { EngineGlyph(engine, favicons) }
                 DropdownMenu(expanded = engineMenu, onDismissRequest = { engineMenu = false }) {
                     for (e in SearchEngine.entries) {
                         DropdownMenuItem(
                             text = { Text(e.label) },
-                            leadingIcon = { EngineGlyph(e) },
+                            leadingIcon = { EngineGlyph(e, favicons) },
                             trailingIcon = { if (e == engine) Text("\u2713") },
                             onClick = { engineMenu = false; onEngine(e) },
                         )
@@ -1140,7 +1190,9 @@ private fun AddressBar(
                 }
             }
             // uBlock Origin for this site: opens its panel; the badge is the number of blocked requests.
-            if (shield) {
+            // While typing in a narrow bar, the buttons give their room to the text.
+            val typing = compact && focused
+            if (shield && !typing) {
                 IconButton(onClick = onShield) {
                     Box(contentAlignment = Alignment.Center) {
                         ShieldGlyph(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
@@ -1159,7 +1211,7 @@ private fun AddressBar(
                 }
             }
             // The lock (or a warning when the page is not secure): tap for the connection, tracking and certificate.
-            if (siteInfo) {
+            if (siteInfo && !typing) {
                 Text(
                     text = (if (secure) "🔒" else "⚠") + if (blockedCount > 0) " $blockedCount" else "",
                     style = MaterialTheme.typography.labelLarge,
@@ -1175,19 +1227,22 @@ private fun AddressBar(
                 onKeyboardAction = KeyboardActionHandler { onSubmit(text.text.toString()) },
                 modifier = Modifier
                     .weight(1f)
-                    .padding(vertical = 14.dp)
+                    .padding(vertical = if (compact) 8.dp else 14.dp)
                     .focusRequester(focusRequester)
                     .onFocusChanged {
                         focused = it.isFocused
+                        onFocus(it.isFocused)
                     },
             )
             // x stops a load; the same button refreshes once loaded
-            if (loading) {
+            if (compact) {
+                // They are in AddressActions.
+            } else if (loading) {
                 IconButton(onClick = onStop) { Icon(Icons.Default.Close, contentDescription = "Stop") }
             } else {
                 IconButton(onClick = onReload) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
             }
-            IconButton(onClick = onBookmark, enabled = canBookmark) {
+            if (!compact) IconButton(onClick = onBookmark, enabled = canBookmark) {
                 // Empty star: not saved yet. Full star: already a bookmark.
                 StarGlyph(
                     filled = bookmarked,
@@ -1195,15 +1250,49 @@ private fun AddressBar(
                     modifier = Modifier.size(24.dp),
                 )
             }
-            IconButton(onClick = onCopyUrl, enabled = canBookmark) {
+            if (!compact) IconButton(onClick = onCopyUrl, enabled = canBookmark) {
                 // The drawn glyph takes its colour from the button, which greys it out when disabled.
                 CopyIcon(modifier = Modifier.semantics { contentDescription = "Copy address" })
             }
-            IconButton(onClick = onShare, enabled = canBookmark) {
+            if (!compact) IconButton(onClick = onShare, enabled = canBookmark) {
                 ShareGlyph(
                     color = if (canBookmark) LocalContentColor.current else LocalContentColor.current.copy(alpha = 0.38f),
                     modifier = Modifier.size(24.dp),
                 )
+            }
+        }
+    }
+}
+
+/** The page buttons of a narrow address bar, shown under it while it has the focus. */
+@Composable
+private fun AddressActions(
+    loading: Boolean,
+    bookmarked: Boolean,
+    onStop: () -> Unit,
+    onReload: () -> Unit,
+    onBookmark: () -> Unit,
+    onCopyUrl: () -> Unit,
+    onShare: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp, shadowElevation = 8.dp, modifier = modifier) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+            if (loading) {
+                IconButton(onClick = onStop) { Icon(Icons.Default.Close, contentDescription = "Stop") }
+            } else {
+                IconButton(onClick = onReload) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
+            }
+            IconButton(onClick = onBookmark) {
+                StarGlyph(
+                    filled = bookmarked,
+                    color = if (bookmarked) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                    modifier = Modifier.size(24.dp).semantics { contentDescription = "Bookmark" },
+                )
+            }
+            IconButton(onClick = onCopyUrl) { CopyIcon(modifier = Modifier.semantics { contentDescription = "Copy address" }) }
+            IconButton(onClick = onShare) {
+                ShareGlyph(color = LocalContentColor.current, modifier = Modifier.size(24.dp).semantics { contentDescription = "Share" })
             }
         }
     }
@@ -1306,9 +1395,18 @@ private fun GhostGlyph(color: androidx.compose.ui.graphics.Color, modifier: Modi
     }
 }
 
-/** A round badge with the engine's initial: the engine's own logo is not ours to copy. */
+/**
+ * The engine's own icon, fetched from its site like any favicon: the logo is not ours to ship. Until it is there
+ * (or offline), a round badge with the engine's initial.
+ */
 @Composable
-private fun EngineGlyph(engine: SearchEngine) {
+private fun EngineGlyph(engine: SearchEngine, favicons: FaviconStore) {
+    // The same request for every user of an engine, so it is fine from a private tab too.
+    LaunchedEffect(engine) { favicons.request(engine.homeUrl) }
+    favicons.iconFor(engine.homeUrl)?.let { icon ->
+        Image(bitmap = icon, contentDescription = engine.label, modifier = Modifier.size(24.dp))
+        return
+    }
     val color = when (engine) {
         SearchEngine.Google -> Color(0xFF668BA6)
         SearchEngine.DuckDuckGo -> Color(0xFFAC5E5E)
