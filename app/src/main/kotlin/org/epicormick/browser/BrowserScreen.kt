@@ -625,7 +625,7 @@ private fun BrowserPane(
     // A phone, or a narrow split pane: the address bar cannot share a row with the pill.
     val compact = maxWidth < COMPACT_WIDTH
     // Gone once typing starts, so the suggestions get the room.
-    val showActions = compact && addressFocused && typedAddress == null && !blank && !isSettings
+    val showActions = addressFocused && typedAddress == null && !blank && !isSettings
     SideEffect { actionsShown = showActions }
     // There the two bars are thinner: smaller buttons and less room around them.
     val buttonSize = if (compact) COMPACT_BUTTON else LocalMinimumInteractiveComponentSize.current
@@ -634,7 +634,6 @@ private fun BrowserPane(
         AddressBar(
             url = state.url.takeIf { it != "about:blank" }.orEmpty(),
             tabId = tabId,
-            loading = state.loading,
             secure = state.secure,
             siteInfo = state.url.startsWith("http"),
             blockedCount = state.blocked.values.sum(),
@@ -662,8 +661,6 @@ private fun BrowserPane(
                 resolveInput(text, searchEngine)?.let(openFromAddressBar) ?: focusManager.clearFocus()
             },
             onTyped = { typedAddress = it },
-            onStop = tab::stop,
-            onReload = tab::reload,
             modifier = barModifier,
         )
     }
@@ -679,8 +676,6 @@ private fun BrowserPane(
             Pill(
                 tabCount = tabs.tree.size,
                 treeOpen = treeOpen,
-                canGoBack = state.canGoBack,
-                canGoForward = state.canGoForward,
                 adBlock = adState,
                 onExtensions = onExtensions,
                 onHistory = { historyOpen = true; aboutOpen = false; downloadsOpen = false; treeOpen = false },
@@ -742,8 +737,6 @@ private fun BrowserPane(
                     treeOpen = false
                     focusManager.clearFocus()
                 },
-                onBack = tab::goBack,
-                onForward = tab::goForward,
             )
             if (!compact) addressBar(Modifier.weight(1f))
         }
@@ -824,7 +817,14 @@ private fun BrowserPane(
             }
             if (showActions && !treeOpen) {
                 AddressActions(
+                    compact = compact,
                     loading = state.loading,
+                    canGoBack = state.canGoBack,
+                    canGoForward = state.canGoForward,
+                    onBack = { focusManager.clearFocus(); tab.goBack() },
+                    onForward = { focusManager.clearFocus(); tab.goForward() },
+                    reader = reader.takeIf { it.available || it.on },
+                    onReader = { focusManager.clearFocus(); tab.toggleReader() },
                     bookmarked = bookmarkTree.findByUrl(state.url) != null,
                     onStop = { focusManager.clearFocus(); tab.stop() },
                     onReload = { focusManager.clearFocus(); tab.reload() },
@@ -967,8 +967,6 @@ private fun TabView(tab: BrowserTab, modifier: Modifier = Modifier) {
 private fun Pill(
     tabCount: Int,
     treeOpen: Boolean,
-    canGoBack: Boolean,
-    canGoForward: Boolean,
     adBlock: AdBlockState,
     onExtensions: () -> Unit,
     onHistory: () -> Unit,
@@ -997,8 +995,6 @@ private fun Pill(
     onToggleTree: () -> Unit,
     onNewTab: () -> Unit,
     onHome: () -> Unit,
-    onBack: () -> Unit,
-    onForward: () -> Unit,
 ) {
     // No background of its own: only the address bar is drawn as an island.
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
@@ -1034,18 +1030,6 @@ private fun Pill(
                 Icon(Icons.Default.MoreVert, contentDescription = "Tab menu")
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text("Back") },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) },
-                    enabled = canGoBack,
-                    onClick = { menuOpen = false; onBack() },
-                )
-                DropdownMenuItem(
-                    text = { Text("Forward") },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) },
-                    enabled = canGoForward,
-                    onClick = { menuOpen = false; onForward() },
-                )
                 when (adBlock.status) {
                     AdBlockStatus.Enabled -> DropdownMenuItem(
                         text = { Text("uBlock Origin: on (turn off)") },
@@ -1166,7 +1150,6 @@ private fun Pill(
 private fun AddressBar(
     url: String,
     tabId: String,
-    loading: Boolean,
     secure: Boolean,
     siteInfo: Boolean,
     blockedCount: Int,
@@ -1191,8 +1174,6 @@ private fun AddressBar(
     onSubmit: (String) -> Unit,
     onTyped: (String?) -> Unit,
     onFocus: (Boolean) -> Unit,
-    onStop: () -> Unit,
-    onReload: () -> Unit,
     compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -1276,14 +1257,6 @@ private fun AddressBar(
                     EyeGlyph(eye, MaterialTheme.colorScheme.onSurface, Modifier.size(24.dp))
                 }
             }
-            // Reader view, when the page looks like an article: highlighted while it shows.
-            if (reader != null && !typing) {
-                IconButton(onClick = onReader) {
-                    CompositionLocalProvider(
-                        LocalContentColor provides if (reader.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    ) { ReaderIcon() }
-                }
-            }
             // The lock (or a warning when the page is not secure): tap for the connection, tracking and certificate.
             if (siteInfo && !typing) {
                 Text(
@@ -1308,13 +1281,14 @@ private fun AddressBar(
                         onFocus(it.isFocused)
                     },
             )
-            // x stops a load; the same button refreshes once loaded
-            if (compact) {
-                // They are in AddressActions.
-            } else if (loading) {
-                IconButton(onClick = onStop) { Icon(Icons.Default.Close, contentDescription = "Stop") }
-            } else {
-                IconButton(onClick = onReload) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
+            // Reader view, when the page looks like an article: highlighted while it shows. Back, reload and
+            // forward are in AddressActions, under the bar while it has the focus; a narrow bar has the reader there too.
+            if (!compact && reader != null) {
+                IconButton(onClick = onReader) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides if (reader.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    ) { ReaderIcon(Modifier.semantics { contentDescription = "Reader view" }) }
+                }
             }
             if (!compact) IconButton(onClick = onBookmark, enabled = canBookmark) {
                 // Empty star: not saved yet. Full star: already a bookmark.
@@ -1341,7 +1315,14 @@ private fun AddressBar(
 /** The page buttons of a narrow address bar, shown under it while it has the focus. */
 @Composable
 private fun AddressActions(
+    compact: Boolean,
     loading: Boolean,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    onBack: () -> Unit,
+    onForward: () -> Unit,
+    reader: org.epicormick.browser.engine.ReaderState?,
+    onReader: () -> Unit,
     bookmarked: Boolean,
     onStop: () -> Unit,
     onReload: () -> Unit,
@@ -1351,11 +1332,30 @@ private fun AddressActions(
     modifier: Modifier = Modifier,
 ) {
     Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp, shadowElevation = 8.dp, modifier = modifier) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 16.dp),
+            modifier = Modifier.padding(horizontal = if (compact) 6.dp else 12.dp, vertical = 4.dp),
+        ) {
+            IconButton(onClick = onBack, enabled = canGoBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            // x stops a load; the same button refreshes once loaded
             if (loading) {
                 IconButton(onClick = onStop) { Icon(Icons.Default.Close, contentDescription = "Stop") }
             } else {
                 IconButton(onClick = onReload) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
+            }
+            IconButton(onClick = onForward, enabled = canGoForward) {
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward")
+            }
+            // A wide address bar has the rest itself.
+            if (!compact) return@Row
+            if (reader != null) {
+                IconButton(onClick = onReader) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides if (reader.on) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                    ) { ReaderIcon(Modifier.semantics { contentDescription = "Reader view" }) }
+                }
             }
             IconButton(onClick = onBookmark) {
                 StarGlyph(
