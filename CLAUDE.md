@@ -91,7 +91,7 @@ uBlock Origin, enabled or disabled from the contextual menu.
 - Install the Mozilla-signed add-on from addons.mozilla.org; do not vendor its source
 - The menu switch is global; per-site control stays in uBlock's own popup, which the app must display
 
-### Cover your tracks (built 2026-12-09, branch `feature/cover-tracks`, not yet tried by hand)
+### Cover your tracks (released in 0.0.16, 2026-12-09; not yet tried by hand)
 
 Clear browsing data plus per-site cookie and data controls, public GeckoView API only (Thomas, 2026-12-09: no
 extension for per-site cookie blocking or cookie listing; GeckoView 162 has neither).
@@ -446,6 +446,11 @@ back/reload/forward in `AddressActions` on every width (on a phone also reader, 
 Seen working: dialogs, permissions and DRM (bitmovin demo; Netflix refuses, error 1044) on the tablet; reader and
 address popup on the phone. Not seen: red eye, reader/popup on the tablet, private-tab permissions.
 Test on the phone (`R3CW40FNQCL`), not on Thomas's tablet, unless he asks (2026-12-09).
+
+**v0.0.16 published (2026-12-09)**, on Thomas's go-ahead, before any hand test: Cover your tracks (clear browsing
+data, per-site clear and clear on exit, site search, cookie policy), web page text size (follow Android or a size of
+its own) and pinch zoom on every page, chain-link icon for copy address. Thomas decided (2026-12-09) not to show
+cookie counts or data sizes.
 
 ## To confirm
 
