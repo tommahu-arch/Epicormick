@@ -717,10 +717,16 @@ private fun BrowserPane(
             TabView(tab, modifier = Modifier.fillMaxSize())
             // A new tab shows the speed dial over the (empty) page; typing an address replaces it.
             if (blank && !isSettings) {
-                SpeedDial(
-                    bookmarks, favicons, onOpen = tab::load, query = dialQuery, onQuery = { dialQuery = it },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                // Pulling the bookmarks down syncs them.
+                BookmarksPullRefresh(modifier = Modifier.fillMaxSize()) {
+                    SpeedDial(
+                        bookmarks, favicons, onOpen = tab::load, query = dialQuery, onQuery = { dialQuery = it },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            } else if (!isSettings) {
+                // Pulling the page down from its top reloads it.
+                PagePullRefresh(tab, modifier = Modifier.align(Alignment.TopCenter))
             }
             if (findOpen) {
                 FindBar(tab, findTick, onClose = { findOpen = false }, modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp))

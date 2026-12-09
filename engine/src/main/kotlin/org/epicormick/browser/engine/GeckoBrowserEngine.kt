@@ -118,6 +118,9 @@ internal class GeckoTab(
     override var onDownload: ((DownloadRequest) -> Unit)? = null
     override var onSearchSelection: ((String) -> Unit)? = null
     override var onLoadRequest: ((String) -> Boolean)? = null
+    private val _pull = MutableStateFlow(0f)
+    override val pull: StateFlow<Float> = _pull.asStateFlow()
+    override var onPullReleased: ((Float) -> Unit)? = null
     private val isPrivate = private
 
     init {
@@ -337,7 +340,7 @@ internal class GeckoTab(
     override fun goForward() = session.goForward()
 
     override fun createView(context: Context): View =
-        GeckoView(context).also {
+        PullGeckoView(context, onPull = { _pull.value = it }, onRelease = { onPullReleased?.invoke(it) }).also {
             // Before setSession: the view installs its own plain selection menu only if the session has none.
             context.findActivity()?.let { activity -> session.selectionActionDelegate = SearchSelectionDelegate(activity) { onSearchSelection } }
             it.setSession(session)

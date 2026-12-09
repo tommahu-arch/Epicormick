@@ -107,6 +107,14 @@ interface BrowserTab {
         get() = null
         set(_) {}
 
+    /** How far the user is pulling the page down from its top, in pixels (0: no pull). For pull to refresh. */
+    val pull: StateFlow<Float> get() = NO_PULL
+
+    /** Called when the user lets go of a pull, with how far it went in pixels. */
+    var onPullReleased: ((Float) -> Unit)?
+        get() = null
+        set(_) {}
+
     /**
      * Asked before the page goes to another address (links and redirects included, fragment kept). Answering
      * true stops the load: the app handles the address itself. Used to catch a sign-in redirect.
@@ -155,6 +163,8 @@ interface BrowserTab {
     /** Closes the session. Safe to call while a view is attached: the view is released first. */
     fun close()
 }
+
+private val NO_PULL: StateFlow<Float> = kotlinx.coroutines.flow.MutableStateFlow(0f)
 
 /** Creates tabs. The Gecko implementation lives in [GeckoBrowserEngine]. */
 interface BrowserEngine {
