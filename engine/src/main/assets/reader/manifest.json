@@ -1,0 +1,17 @@
+{
+  "manifest_version": 2,
+  "name": "Epicormick reader view",
+  "version": "1.1",
+  "description": "Reader view: the article of a page, without the rest. Uses Mozilla's Readability 0.6.0 (Apache-2.0).",
+  "browser_specific_settings": { "gecko": { "id": "reader@epicormick.org" } },
+  "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons", "storage"],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["Readability-readerable.js", "Readability.js", "reader.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": ["reader.css"]
+}

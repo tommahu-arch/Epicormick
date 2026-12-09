@@ -49,6 +49,7 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
     }
 
     private val blocker = GeckoAdBlocker(runtime)
+    private val readerExtension = GeckoReader(runtime)
     override val adBlock: AdBlocker get() = blocker
 
     private val executor by lazy { GeckoWebExecutor(runtime) }
@@ -95,12 +96,13 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
     }
 
     override fun createTab(initialUri: String?, private: Boolean, userAgent: UserAgentSpec, popup: Boolean): BrowserTab =
-        GeckoTab(runtime, blocker, initialUri, private, userAgent, popup, { userAgentRule }, { permissionPolicy }, { androidPermissions })
+        GeckoTab(runtime, blocker, readerExtension, initialUri, private, userAgent, popup, { userAgentRule }, { permissionPolicy }, { androidPermissions })
 }
 
 internal class GeckoTab(
     runtime: GeckoRuntime,
     private val blocker: GeckoAdBlocker,
+    private val readerExtension: GeckoReader,
     initialUri: String?,
     private: Boolean,
     userAgent: UserAgentSpec,
@@ -140,6 +142,9 @@ internal class GeckoTab(
     private val permissions = GeckoPermissions(runtime, private, permissionPolicy, androidPermissions) { committedUrl }
     override val permissionRequest: StateFlow<PermissionRequest?> = permissions.current
     override val permissionsInUse: StateFlow<Set<PermissionKind>> = permissions.inUse
+    private val readerTab = ReaderTab(session)
+    override val reader: StateFlow<ReaderState> = readerTab.state
+    override fun toggleReader() = readerTab.toggle()
 
     init {
         session.translationsSessionDelegate = object : SessionTranslation.Delegate {
@@ -280,6 +285,7 @@ internal class GeckoTab(
         // A popup's session is opened by the engine itself, when it is handed to the page's window request.
         if (!popup) session.open(runtime)
         blocker.attach(this)
+        readerExtension.attach(readerTab)
         if (!popup) initialUri?.let(session::loadUri)
     }
 
@@ -390,6 +396,7 @@ internal class GeckoTab(
         attachedView?.releaseSession()
         attachedView = null
         blocker.detach(this)
+        readerExtension.detach(readerTab)
         session.close()
     }
 }

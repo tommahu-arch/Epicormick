@@ -50,6 +50,12 @@ data class FindResult(val current: Int, val total: Int)
 /** Where page translation stands for a tab. */
 enum class TranslationStatus { Idle, Translating, Translated, Failed }
 
+/**
+ * Reader view for a tab: [available] when the page looks like an article, [on] while the reader view shows,
+ * [failed] when the last try found no article after all.
+ */
+data class ReaderState(val available: Boolean = false, val on: Boolean = false, val failed: Boolean = false)
+
 /** What the UI needs to know about a tab. Nothing here is engine specific. */
 data class TabState(
     val url: String = "",
@@ -116,6 +122,12 @@ interface BrowserTab {
     /** What the page uses now: camera and microphone while recording, location once allowed on this page. */
     val permissionsInUse: StateFlow<Set<PermissionKind>> get() = NO_PERMISSIONS_IN_USE
 
+    /** Reader view: whether the page can be shown as an article, and whether it is. */
+    val reader: StateFlow<ReaderState> get() = NO_READER
+
+    /** Shows the page as an article (only the text and its pictures), or the page again. */
+    fun toggleReader() {}
+
     /** How far the user is pulling the page down from its top, in pixels (0: no pull). For pull to refresh. */
     val pull: StateFlow<Float> get() = NO_PULL
 
@@ -175,6 +187,7 @@ interface BrowserTab {
 
 private val NO_PULL: StateFlow<Float> = kotlinx.coroutines.flow.MutableStateFlow(0f)
 private val NO_PROMPT: StateFlow<PagePrompt?> = kotlinx.coroutines.flow.MutableStateFlow(null)
+private val NO_READER: StateFlow<ReaderState> = kotlinx.coroutines.flow.MutableStateFlow(ReaderState())
 private val NO_PERMISSION_REQUEST: StateFlow<PermissionRequest?> = kotlinx.coroutines.flow.MutableStateFlow(null)
 private val NO_PERMISSIONS_IN_USE: StateFlow<Set<PermissionKind>> = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
 

@@ -417,6 +417,11 @@ private fun BrowserPane(
     val privatePermissionRules by permissionStore.privateRules.collectAsStateWithLifecycle()
     val permissionsInUse by tab.permissionsInUse.collectAsStateWithLifecycle()
     val permissionRequest by tab.permissionRequest.collectAsStateWithLifecycle()
+    val reader by tab.reader.collectAsStateWithLifecycle()
+    val readerContext = LocalContext.current
+    LaunchedEffect(reader.failed) {
+        if (reader.failed) android.widget.Toast.makeText(readerContext, "No article found on this page", android.widget.Toast.LENGTH_SHORT).show()
+    }
     var translateOpen by remember { mutableStateOf(false) }
     var siteInfoOpen by remember { mutableStateOf(false) }
     var findOpen by remember { mutableStateOf(false) }
@@ -484,6 +489,7 @@ private fun BrowserPane(
                 typedAddress != null && suggestions.isNotEmpty() -> focusManager.clearFocus()
                 actionsShown -> focusManager.clearFocus()
                 findOpen -> findOpen = false
+                reader.on -> tab.toggleReader()
                 aboutOpen -> aboutOpen = false
                 downloadsOpen -> downloadsOpen = false
                 historyOpen -> historyOpen = false
@@ -639,6 +645,8 @@ private fun BrowserPane(
             onShield = { adBlock.openPanel(tab) },
             eye = eye.takeIf { !isSettings },
             onEye = { permissionsOpen = true },
+            reader = reader.takeIf { (it.available || it.on) && !isSettings },
+            onReader = tab::toggleReader,
             bookmarked = bookmarkTree.findByUrl(state.url) != null,
             canBookmark = !blank,
             compact = compact,
@@ -1169,6 +1177,8 @@ private fun AddressBar(
     onShield: () -> Unit,
     eye: EyeState?,
     onEye: () -> Unit,
+    reader: org.epicormick.browser.engine.ReaderState?,
+    onReader: () -> Unit,
     engine: SearchEngine,
     onEngine: (SearchEngine) -> Unit,
     favicons: FaviconStore,
@@ -1264,6 +1274,14 @@ private fun AddressBar(
             if (eye != null && !typing) {
                 IconButton(onClick = onEye) {
                     EyeGlyph(eye, MaterialTheme.colorScheme.onSurface, Modifier.size(24.dp))
+                }
+            }
+            // Reader view, when the page looks like an article: highlighted while it shows.
+            if (reader != null && !typing) {
+                IconButton(onClick = onReader) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides if (reader.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    ) { ReaderIcon() }
                 }
             }
             // The lock (or a warning when the page is not secure): tap for the connection, tracking and certificate.
