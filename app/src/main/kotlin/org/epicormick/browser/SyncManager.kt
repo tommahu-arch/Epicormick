@@ -116,11 +116,16 @@ class SyncManager(
         scope.launch { syncNow(keepSnapshot = true) }
     }
 
+    /** Why the last [inspect] found the folder unreachable. */
+    var unreachableBecause: String? = null
+        private set
+
     suspend fun inspect(folder: String): FolderContent = withContext(io) {
         try {
             val provider = providerFor(folder)
             if (provider.read(SyncFolder.KEY_FILE) == null) FolderContent.New else FolderContent.Existing
-        } catch (_: IOException) {
+        } catch (e: IOException) {
+            unreachableBecause = e.message
             FolderContent.Unreachable
         }
     }

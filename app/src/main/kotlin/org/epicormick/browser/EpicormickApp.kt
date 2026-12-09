@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.epicormick.browser.engine.BrowserEngine
 import org.epicormick.browser.engine.GeckoBrowserEngine
+import org.epicormick.browser.sync.DriveProvider
+import org.epicormick.browser.sync.UrlHttp
 
 class EpicormickApp : Application() {
     val engine: BrowserEngine by lazy {
@@ -106,7 +108,10 @@ class EpicormickApp : Application() {
         SyncManager(
             bookmarks = bookmarks,
             vault = AndroidSyncVault(this),
-            providerFor = { folder -> LocalFolderProvider(this, folder) },
+            providerFor = { folder ->
+                if (folder == GoogleDrive.FOLDER) DriveProvider(UrlHttp()) { GoogleDrive.token(this) }
+                else LocalFolderProvider(this, folder)
+            },
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
             backups = AppBackupSource(this, settings, siteAgents),
         ).also { it.watch() }

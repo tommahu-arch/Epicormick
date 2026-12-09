@@ -169,7 +169,11 @@ no two devices write the same bookmark data.
   tablet's own snapshots works; and (2026-12-09) restoring the phone's settings on the tablet works.
 - Change password (Settings > Sync, needs the current one): rewrites the key file only, so the data key stays and
   devices already set up carry on. Thomas confirmed it works on the tablet (0.0.11).
-- Not built: reset of a forgotten password, forget a device, cloud providers.
+- Google Drive (0.0.12): `DriveProvider` (Drive API v3 over `HttpURLConnection`, own small JSON reader; `:core-tree`,
+  tested against a fake Drive), `GoogleDrive` (Play Services authorization, `play-services-auth` 22.0.0). Turning
+  sync on asks: Google Drive or a local folder. Turning it off does not withdraw Google's grant. Thomas confirmed it works on
+  tablet and phone (2026-12-09). Passkeys not retested since the library was added.
+- Not built: reset of a forgotten password, forget a device, pCloud.
 
 ### Open: how to reach the providers (check before building)
 
@@ -179,10 +183,15 @@ no two devices write the same bookmark data.
   (the app keeps a token, not the account password), if app registration (docs.pcloud.com/my_apps) works.
   App request `Epicormick` submitted 2026-12-08 (own folder only, all permissions), **pending review**. On approval:
   get the Client ID; set the redirect URI and implicit grant (not mentioned in the request).
-- Google Drive: no WebDAV, so the Drive API. Needs a Google Cloud project and OAuth client. Sign-in through
-  Play Services (licence not on our list) or through the browser (e.g. AppAuth, Apache-2.0); check that Google
-  still allows the browser route for Android apps. Scope `drive.file` gives a visible `Epicormick` folder,
-  `drive.appdata` a hidden one. **(proposed)** browser sign-in, `drive.file`.
+- Google Drive: no WebDAV, so the Drive API. **Decided (2026-12-09): sign-in through Google Play Services**
+  (authorization API), allowed for this only. Browser sign-in was rejected: custom URI schemes are off by default
+  for Android clients and Google calls them unsupported. Needs Thomas's Google Cloud project with an Android OAuth
+  client (package name and certificate SHA-1), set to "In production" (testing tokens expire after 7 days). No Play
+  Store publication involved. **(proposed)** scope `drive.file` (a visible `Epicormick` folder).
+  Cloud project `epicormick` (2026-12-09): Drive API enabled; Android client
+  `459591397030-5f6ji1bmc4o2s3h6n1668u0bfio11n2g.apps.googleusercontent.com` (public; sign-in matches by package and
+  certificate, so the code may not need it). Privacy policy: `PRIVACY.md` on `main`; keep it true when building sync.
+  Publishing status: In production (confirmed by Thomas).
 
 ## Architecture
 
@@ -199,6 +208,7 @@ no two devices write the same bookmark data.
 Project code is MPL-2.0 (decided). The rest of this section is **(proposed)**.
 
 - Dependencies: Apache-2.0, MIT, BSD, ISC or MPL only. Ask before adding anything else.
+  Exception decided by Thomas (2026-12-09): the Google Play Services library needed for the Drive sync sign-in.
   GeckoView's POM pulls in `com.google.android.gms:play-services-fido` (Google Play Services licence, not on
   this list). Decide whether to keep or exclude it.
 - Candy browser (sk2andy/candy-browser) is UI inspiration only. Its first-party code is

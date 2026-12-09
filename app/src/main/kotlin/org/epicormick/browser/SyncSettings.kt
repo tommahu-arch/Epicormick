@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,30 +57,50 @@ fun SyncSettings(downloadFolder: String?) {
     val status by sync.status.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var chosen by remember { mutableStateOf<Chosen?>(null) }
+    var choosingPlace by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     val enabled = status.folder != null
     var restoring by remember { mutableStateOf(false) }
     var changing by remember { mutableStateOf(false) }
     var restored by remember { mutableStateOf<String?>(null) } // what the last restore said
 
+    fun lookAt(folder: String) {
+        scope.launch {
+            val content = sync.inspect(folder)
+            if (content == FolderContent.Unreachable) {
+                notice = if (folder == GoogleDrive.FOLDER) {
+                    "Google Drive cannot be reached. ${sync.unreachableBecause.orEmpty()}"
+                } else {
+                    "That folder cannot be used."
+                }
+                release(context, folder, downloadFolder)
+            } else {
+                chosen = Chosen(folder, content)
+            }
+        }
+    }
+    val signIn = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val problem = GoogleDrive.granted(context, result.data)
+        if (problem == null) lookAt(GoogleDrive.FOLDER) else notice = problem
+    }
+    fun connectDrive() {
+        GoogleDrive.connect(
+            context,
+            onGranted = { lookAt(GoogleDrive.FOLDER) },
+            onAsk = { signIn.launch(IntentSenderRequest.Builder(it.intentSender).build()) },
+            onProblem = { notice = it },
+        )
+    }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) {
             context.contentResolver.takePersistableUriPermission(uri, FOLDER_FLAGS)
-            scope.launch {
-                val content = sync.inspect(uri.toString())
-                if (content == FolderContent.Unreachable) {
-                    notice = "That folder cannot be used."
-                    release(context, uri.toString(), downloadFolder)
-                } else {
-                    chosen = Chosen(uri.toString(), content)
-                }
-            }
+            lookAt(uri.toString())
         }
     }
     fun toggle(on: Boolean) {
         notice = null
         if (on) {
-            pick.launch(null)
+            choosingPlace = true
         } else {
             val folder = status.folder
             sync.disable()
@@ -95,7 +116,7 @@ fun SyncSettings(downloadFolder: String?) {
         Column(modifier = Modifier.weight(1f)) {
             Text("Sync and backup", style = MaterialTheme.typography.bodyLarge)
             Text(
-                "Shares bookmarks between devices and backs up this device's settings and user agents, through a folder on this device, encrypted with your password. A test version: cloud accounts come later. Turning it off leaves the files where they are.",
+                "Shares bookmarks between devices and backs up this device's settings and user agents, through Google Drive or a folder on this device, encrypted with your password. Turning it off leaves the files where they are.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -140,6 +161,21 @@ fun SyncSettings(downloadFolder: String?) {
             change = sync::changePassword,
             onDone = { changing = false; restored = "Password changed. Devices already set up carry on as before." },
             onCancel = { changing = false },
+        )
+    }
+
+    if (choosingPlace) {
+        AlertDialog(
+            onDismissRequest = { choosingPlace = false },
+            title = { Text("Keep the sync files in") },
+            text = {
+                Column {
+                    TextButton(onClick = { choosingPlace = false; connectDrive() }) { Text("Google Drive") }
+                    TextButton(onClick = { choosingPlace = false; pick.launch(null) }) { Text("A folder on this device") }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { choosingPlace = false }) { Text("Cancel") } },
         )
     }
 
@@ -358,12 +394,13 @@ private fun ChangePasswordDialog(
 
 private const val FOLDER_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
-private fun folderName(treeUri: String): String =
-    folderLabel(runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(treeUri)) }.getOrNull())
+private fun folderName(folder: String): String =
+    if (folder == GoogleDrive.FOLDER) "Google Drive / Epicormick"
+    else folderLabel(runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(folder)) }.getOrNull())
 
 /** Gives up the right to [folder], unless downloads are saved there. */
 private fun release(context: Context, folder: String, downloadFolder: String?) {
-    if (folder == downloadFolder) return
+    if (folder == downloadFolder || folder == GoogleDrive.FOLDER) return
     try {
         context.contentResolver.releasePersistableUriPermission(Uri.parse(folder), FOLDER_FLAGS)
     } catch (_: SecurityException) {

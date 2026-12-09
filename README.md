@@ -4,7 +4,7 @@ An Android tablet browser with tree-style tabs and a minimal, island-based UI, b
 
 The name comes from epicormic shoots: new growth from dormant buds on a trunk or branch.
 
-Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No root, no telemetry, no analytics.
+Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No root, no telemetry, no analytics. See the [privacy policy](PRIVACY.md).
 
 ## Features
 
