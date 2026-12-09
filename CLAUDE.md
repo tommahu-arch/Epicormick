@@ -343,7 +343,8 @@ Built beyond the original build order (all in `:app` unless noted):
   Long-press the separator (2026-12-10, Thomas): menu with close split view, swap panes (`TabManager.swapSplit`,
   sizes and focus stay), equal sizes. After a long press, dragging does not resize until the next touch. Swapping
   shows no page views for one frame: GeckoView throws "Display already acquired" if a new view attaches a page
-  another view still holds. Not yet tried on a device.
+  another view still holds. Thomas confirmed swap panes works on the tablet, no crash (0.0.17, 2026-12-10); the
+  rest of the menu not reported.
 - Menu (⋮): find in page (also Ctrl+F, taken in `MainActivity.dispatchKeyEvent`), translate (GeckoView
   `SessionTranslation`, from/to dialog), save as PDF (`page-YYYYMMDD_HHmmss-domain.pdf`), print (PDF through
   Android's print dialog), screenshot (`captureFullPage`, `capture-YYYYMMDD_hhmmss-domain.png`), split view.
