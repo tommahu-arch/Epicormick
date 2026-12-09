@@ -229,14 +229,14 @@ fun SpeedDial(
         LazyVerticalGrid(
             state = gridState,
             userScrollEnabled = dragId == null,
-            columns = GridCells.Adaptive(112.dp),
+            columns = GridCells.Adaptive(88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().weight(1f),
         ) {
             folder.parentId?.let { up ->
                 item(key = "..") {
-                    Tile(label = "..", gestures = Modifier.clickable { folderId = up }) { FolderGlyph(Modifier.size(40.dp)) }
+                    Tile(label = "..", gestures = Modifier.clickable { folderId = up }) { FolderGlyph(Modifier.size(32.dp)) }
                 }
             }
             items(children, key = { it.id }) { child ->
@@ -245,7 +245,7 @@ fun SpeedDial(
                         is Item.Folder -> Tile(
                             label = child.title,
                             gestures = gestures(child.id, onTap = { folderId = child.id }, onRibbon = false),
-                        ) { FolderGlyph(Modifier.size(40.dp)) }
+                        ) { FolderGlyph(Modifier.size(32.dp)) }
                         is Item.Bookmark -> {
                             LaunchedEffect(child.url) { favicons.request(child.url) }
                             Tile(
@@ -265,7 +265,7 @@ fun SpeedDial(
             }
             item(key = "+") {
                 Tile(label = "New folder", gestures = Modifier.clickable { newFolderIn = folder.id }) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(32.dp))
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(28.dp))
                 }
             }
         }
@@ -467,19 +467,19 @@ private fun Tile(label: String, gestures: Modifier, content: @Composable () -> U
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .then(gestures)
-            .padding(8.dp),
+            .padding(4.dp),
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp)) { content() }
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp)) { content() }
         Text(
             text = label,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = 2.dp),
         )
     }
 }
@@ -535,7 +535,7 @@ private fun Modifier.dialGestures(
 private fun Favicon(favicons: FaviconStore, bookmark: Item.Bookmark) {
     val icon = favicons.iconFor(bookmark.url)
     if (icon != null) {
-        Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
+        Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(32.dp).clip(RoundedCornerShape(6.dp)))
     } else {
         Text(
             text = tabLabel(TabInfo(bookmark.url, bookmark.title)).firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "·",
