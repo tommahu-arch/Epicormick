@@ -269,33 +269,27 @@ fun TabTreePanel(
                     }
                     DropdownMenu(expanded = menuFor == node.id, onDismissRequest = { menuFor = null }) {
                         @Composable
-                        fun item(label: String, enabled: Boolean = true, action: () -> Unit) =
+                        fun item(label: String, icon: @Composable () -> Unit, enabled: Boolean = true, action: () -> Unit) =
                             DropdownMenuItem(
                                 text = { Text(label) },
+                                leadingIcon = icon,
                                 enabled = enabled,
                                 onClick = { menuFor = null; action() },
                             )
-                        DropdownMenuItem(
-                            text = { Text("New child") },
-                            onClick = { menuFor = null; manager.newChild(node.id); onSelected() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Open in split view") },
-                            enabled = node.id != tabs.selectedId,
-                            onClick = { menuFor = null; if (manager.startSplit(node.id)) onSelected() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Duplicate tab") },
-                            onClick = { menuFor = null; manager.duplicate(node.id); onSelected() },
-                        )
-                        item("Close tab", enabled = !node.locked) { manager.closeTab(node.id) }
-                        item("Close branch") { manager.closeBranch(node.id) }
-                        item("Close all other branches") { manager.closeOthers(node.id) }
-                        item("Close all other tabs") { manager.closeAllOtherTabs(node.id) }
-                        item(if (node.locked) "Unlock tab" else "Lock tab") {
+                        item("New child", { NewChildIcon() }) { manager.newChild(node.id); onSelected() }
+                        item("Open in split view", { SplitIcon() }, enabled = node.id != tabs.selectedId) {
+                            if (manager.startSplit(node.id)) onSelected()
+                        }
+                        item("Duplicate tab", { CopyIcon() }) { manager.duplicate(node.id); onSelected() }
+                        item("Close tab", { CloseTabIcon() }, enabled = !node.locked) { manager.closeTab(node.id) }
+                        item("Close branch", { CloseBranchIcon() }) { manager.closeBranch(node.id) }
+                        item("Close all other branches", { CloseOtherBranchesIcon() }) { manager.closeOthers(node.id) }
+                        item("Close all other tabs", { CloseOtherTabsIcon() }) { manager.closeAllOtherTabs(node.id) }
+                        // The icon shows what the entry does: an open padlock unlocks.
+                        item(if (node.locked) "Unlock tab" else "Lock tab", { LockIcon(open = node.locked) }) {
                             manager.setLocked(node.id, !node.locked)
                         }
-                        item(if (node.locked) "Unlock branch" else "Lock branch") {
+                        item(if (node.locked) "Unlock branch" else "Lock branch", { LockBranchIcon(open = node.locked) }) {
                             manager.setBranchLocked(node.id, !node.locked)
                         }
                     }
