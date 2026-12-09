@@ -110,6 +110,12 @@ interface BrowserTab {
     /** What the page is asking the user now (a dialog or a picker), or null. Show it while the tab is on screen. */
     val prompt: StateFlow<PagePrompt?> get() = NO_PROMPT
 
+    /** A permission the page asks for and the user must answer now, or null. Show it while the tab is on screen. */
+    val permissionRequest: StateFlow<PermissionRequest?> get() = NO_PERMISSION_REQUEST
+
+    /** What the page uses now: camera and microphone while recording, location once allowed on this page. */
+    val permissionsInUse: StateFlow<Set<PermissionKind>> get() = NO_PERMISSIONS_IN_USE
+
     /** How far the user is pulling the page down from its top, in pixels (0: no pull). For pull to refresh. */
     val pull: StateFlow<Float> get() = NO_PULL
 
@@ -169,6 +175,8 @@ interface BrowserTab {
 
 private val NO_PULL: StateFlow<Float> = kotlinx.coroutines.flow.MutableStateFlow(0f)
 private val NO_PROMPT: StateFlow<PagePrompt?> = kotlinx.coroutines.flow.MutableStateFlow(null)
+private val NO_PERMISSION_REQUEST: StateFlow<PermissionRequest?> = kotlinx.coroutines.flow.MutableStateFlow(null)
+private val NO_PERMISSIONS_IN_USE: StateFlow<Set<PermissionKind>> = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
 
 /** Creates tabs. The Gecko implementation lives in [GeckoBrowserEngine]. */
 interface BrowserEngine {
@@ -194,6 +202,12 @@ interface BrowserEngine {
      * none). Tabs apply it before they load an address, and when a page of such a site is reached by a link.
      */
     fun setUserAgentRule(rule: ((url: String) -> UserAgentSpec?)?) {}
+
+    /** The app's rules for what pages may use (location, camera...). Without one, every request is refused. */
+    fun setPermissionPolicy(policy: PermissionPolicy?) {}
+
+    /** Who asks Android for location, camera and microphone access when a page that was allowed needs it. */
+    fun setAndroidPermissionRequester(requester: AndroidPermissionRequester?) {}
 
     /** Sets the tracking protection level for every tab. Open pages need a reload to feel it. */
     fun setTrackingProtection(level: TrackingProtection) {}

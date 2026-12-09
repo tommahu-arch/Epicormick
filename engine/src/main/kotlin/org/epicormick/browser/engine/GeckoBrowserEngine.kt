@@ -83,8 +83,19 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
         userAgentRule = rule
     }
 
+    private var permissionPolicy: PermissionPolicy? = null
+    private var androidPermissions: AndroidPermissionRequester? = null
+
+    override fun setPermissionPolicy(policy: PermissionPolicy?) {
+        permissionPolicy = policy
+    }
+
+    override fun setAndroidPermissionRequester(requester: AndroidPermissionRequester?) {
+        androidPermissions = requester
+    }
+
     override fun createTab(initialUri: String?, private: Boolean, userAgent: UserAgentSpec, popup: Boolean): BrowserTab =
-        GeckoTab(runtime, blocker, initialUri, private, userAgent, popup) { userAgentRule }
+        GeckoTab(runtime, blocker, initialUri, private, userAgent, popup, { userAgentRule }, { permissionPolicy }, { androidPermissions })
 }
 
 internal class GeckoTab(
@@ -95,6 +106,8 @@ internal class GeckoTab(
     userAgent: UserAgentSpec,
     popup: Boolean,
     private val rule: () -> ((String) -> UserAgentSpec?)?,
+    permissionPolicy: () -> PermissionPolicy?,
+    androidPermissions: () -> AndroidPermissionRequester?,
 ) : BrowserTab {
     internal val session = GeckoSession(
         GeckoSessionSettings.Builder()
@@ -124,6 +137,9 @@ internal class GeckoTab(
     override val pull: StateFlow<Float> = _pull.asStateFlow()
     override var onPullReleased: ((Float) -> Unit)? = null
     private val isPrivate = private
+    private val permissions = GeckoPermissions(runtime, private, permissionPolicy, androidPermissions) { committedUrl }
+    override val permissionRequest: StateFlow<PermissionRequest?> = permissions.current
+    override val permissionsInUse: StateFlow<Set<PermissionKind>> = permissions.inUse
 
     init {
         session.translationsSessionDelegate = object : SessionTranslation.Delegate {
@@ -157,6 +173,7 @@ internal class GeckoTab(
         }
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                permissions.pageStarted()
                 _state.update { it.copy(loading = true, progress = 0, url = url, blocked = emptyMap(), translation = TranslationStatus.Idle, pageLanguage = null) }
             }
 
@@ -196,6 +213,7 @@ internal class GeckoTab(
             ) {
                 committedUrl = url.orEmpty()
                 prompts.pageChanged()
+                permissions.forgetSaved(perms)
                 _state.update { it.copy(url = committedUrl) }
                 // Reached by a link (not through load): switch to the site's remembered user agent and reload.
                 ruleFor(committedUrl)?.let { spec ->
@@ -228,6 +246,8 @@ internal class GeckoTab(
             }
         }
         session.promptDelegate = prompts
+        session.permissionDelegate = permissions
+        session.mediaDelegate = permissions
         session.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onCloseRequest(session: GeckoSession) {
                 onCloseRequested?.invoke()
@@ -366,6 +386,7 @@ internal class GeckoTab(
 
     override fun close() {
         prompts.dismissAll()
+        permissions.cancelAll()
         attachedView?.releaseSession()
         attachedView = null
         blocker.detach(this)

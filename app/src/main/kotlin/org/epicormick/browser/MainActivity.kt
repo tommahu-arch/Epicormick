@@ -4,7 +4,11 @@
 
 package org.epicormick.browser
 
+import android.Manifest
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
+import org.epicormick.browser.engine.AndroidPermissionRequester
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,6 +22,39 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val tabs: TabManager get() = (application as EpicormickApp).tabs
+
+    // Android's own permission dialog, for a page the user allowed to use location, camera or microphone.
+    private var permissionResult: ((Boolean) -> Unit)? = null
+    private val androidPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        val done = permissionResult ?: return@registerForActivityResult
+        permissionResult = null
+        // Approximate location (coarse only) is enough: the page gets a less precise position.
+        val location = setOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        val others = results.filterKeys { it !in location }
+        val locationOk = results.keys.none { it in location } || results.filterKeys { it in location }.values.any { it }
+        done(results.isNotEmpty() && others.values.all { it } && locationOk)
+    }
+    private val permissionRequester = AndroidPermissionRequester { permissions, onResult ->
+        if (permissionResult != null) {
+            onResult(false) // one at a time
+        } else {
+            permissionResult = onResult
+            val asked = if (Manifest.permission.ACCESS_FINE_LOCATION in permissions) {
+                // Android 12 and later offer "approximate" only when both are asked together.
+                (permissions.toList() + Manifest.permission.ACCESS_COARSE_LOCATION).distinct()
+            } else {
+                permissions.toList()
+            }
+            androidPermissions.launch(asked.toTypedArray())
+        }
+    }
+
+    override fun onDestroy() {
+        permissionResult?.invoke(false)
+        permissionResult = null
+        (application as EpicormickApp).engine.setAndroidPermissionRequester(null)
+        super.onDestroy()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,13 +76,14 @@ class MainActivity : ComponentActivity() {
             app.settings.settings.map { it.trackingProtection }.distinctUntilChanged()
                 .collect { app.engine.setTrackingProtection(it) }
         }
+        app.engine.setAndroidPermissionRequester(permissionRequester)
         if (savedInstanceState == null) openLink(intent)
-        setContent { BrowserScreen(
+        setContent { CompositionLocalProvider(LocalSitePermissions provides app.sitePermissions) { BrowserScreen(
                 spaces, (application as EpicormickApp).privateLock, bookmarks, history, favicons, adBlock,
                 (application as EpicormickApp).settings, (application as EpicormickApp).downloader,
                 (application as EpicormickApp).siteAgents, (application as EpicormickApp).engine.info,
                 (application as EpicormickApp).engineUpdates,
-            ) }
+            ) } }
     }
 
     /** Ctrl+F: find in page. Taken here because the page's own view would otherwise swallow the key. */

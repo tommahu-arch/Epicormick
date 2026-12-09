@@ -409,6 +409,14 @@ private fun BrowserPane(
     var aboutOpen by remember { mutableStateOf(false) }
     var userAgentOpen by remember { mutableStateOf(false) }
     var sitesOpen by remember { mutableStateOf(false) }
+    var permissionsOpen by remember { mutableStateOf(false) }
+    var permissionManagerOpen by remember { mutableStateOf(false) }
+    val permissionStore = LocalSitePermissions.current
+    // Read so the eye follows every change of the answers.
+    val permissionRules by permissionStore.rules.collectAsStateWithLifecycle()
+    val privatePermissionRules by permissionStore.privateRules.collectAsStateWithLifecycle()
+    val permissionsInUse by tab.permissionsInUse.collectAsStateWithLifecycle()
+    val permissionRequest by tab.permissionRequest.collectAsStateWithLifecycle()
     var translateOpen by remember { mutableStateOf(false) }
     var siteInfoOpen by remember { mutableStateOf(false) }
     var findOpen by remember { mutableStateOf(false) }
@@ -529,6 +537,23 @@ private fun BrowserPane(
     }
 
     if (siteInfoOpen) SiteInfoDialog(state, appSettings.trackingProtection) { siteInfoOpen = false }
+    val permissionSite = org.epicormick.browser.permissions.SitePermissions.siteOf(state.url)
+    val eye = permissionSite?.let {
+        // Named so the state is read here: the eye changes with them.
+        permissionRules; privatePermissionRules
+        eyeState(it, permissionsInUse, permissionStore, isPrivate)
+    }
+    if (permissionsOpen && permissionSite != null) {
+        SitePermissionsDialog(
+            site = permissionSite,
+            private = isPrivate,
+            inUse = permissionsInUse,
+            onReload = tab::reload,
+            onManage = { permissionsOpen = false; permissionManagerOpen = true },
+            onDismiss = { permissionsOpen = false },
+        )
+    }
+    if (permissionManagerOpen) SitePermissionsManager(private = isPrivate) { permissionManagerOpen = false }
     if (translateOpen) {
         var languages by remember { mutableStateOf<Pair<List<Pair<String, String>>, List<Pair<String, String>>>?>(null) }
         var loaded by remember { mutableStateOf(false) }
@@ -612,6 +637,8 @@ private fun BrowserPane(
             shield = adState.status == AdBlockStatus.Enabled && !blank,
             shieldBadge = badges[tab].orEmpty(),
             onShield = { adBlock.openPanel(tab) },
+            eye = eye.takeIf { !isSettings },
+            onEye = { permissionsOpen = true },
             bookmarked = bookmarkTree.findByUrl(state.url) != null,
             canBookmark = !blank,
             compact = compact,
@@ -675,6 +702,7 @@ private fun BrowserPane(
                 onTranslate = { if (state.translation == TranslationStatus.Translated) tab.restoreOriginal() else translateOpen = true },
                 userAgentLabel = UserAgents.label(UserAgents.choiceFor(state.userAgent, siteRules.choiceFor(state.url))),
                 onUserAgent = { userAgentOpen = true },
+                onSitePermissions = { permissionManagerOpen = true },
                 onDownloads = { downloadsOpen = true; aboutOpen = false; historyOpen = false; treeOpen = false },
                 onExit = onExit,
                 engineOutdated = engineOutdated,
@@ -734,6 +762,10 @@ private fun BrowserPane(
             // Dialogs and pickers the page asks for (alert, <select>, dates, files, sign-in...).
             if (!isSettings) {
                 PagePrompts(tab, site = remember(state.url) { android.net.Uri.parse(state.url).host.orEmpty().removePrefix("www.") })
+                // What the page asks to use (location, camera...), at the bottom of the pane.
+                permissionRequest?.let { request ->
+                    key(request) { PermissionCard(request, isPrivate, Modifier.align(Alignment.BottomCenter)) }
+                }
             }
             linkPress?.let { press ->
                 LinkMenu(
@@ -942,6 +974,7 @@ private fun Pill(
     onTranslate: () -> Unit,
     userAgentLabel: String,
     onUserAgent: () -> Unit,
+    onSitePermissions: () -> Unit,
     onDownloads: () -> Unit,
     onExit: () -> Unit,
     engineOutdated: Boolean,
@@ -1084,6 +1117,11 @@ private fun Pill(
                     onClick = { menuOpen = false; onUserAgent() },
                 )
                 DropdownMenuItem(
+                    text = { Text("Site permissions\u2026") },
+                    leadingIcon = { EyeGlyph(EyeState.Granted, LocalContentColor.current, Modifier.size(24.dp)) },
+                    onClick = { menuOpen = false; onSitePermissions() },
+                )
+                DropdownMenuItem(
                     text = { Text("Downloads") },
                     leadingIcon = { DownloadIcon() },
                     onClick = { menuOpen = false; onDownloads() },
@@ -1129,6 +1167,8 @@ private fun AddressBar(
     shield: Boolean,
     shieldBadge: String,
     onShield: () -> Unit,
+    eye: EyeState?,
+    onEye: () -> Unit,
     engine: SearchEngine,
     onEngine: (SearchEngine) -> Unit,
     favicons: FaviconStore,
@@ -1218,6 +1258,12 @@ private fun AddressBar(
                             )
                         }
                     }
+                }
+            }
+            // What the site may use (location, camera...): red while it uses one of them. Tap to change.
+            if (eye != null && !typing) {
+                IconButton(onClick = onEye) {
+                    EyeGlyph(eye, MaterialTheme.colorScheme.onSurface, Modifier.size(24.dp))
                 }
             }
             // The lock (or a warning when the page is not secure): tap for the connection, tracking and certificate.
