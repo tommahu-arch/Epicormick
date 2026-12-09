@@ -50,6 +50,12 @@ data class FindResult(val current: Int, val total: Int)
 /** Where page translation stands for a tab. */
 enum class TranslationStatus { Idle, Translating, Translated, Failed }
 
+/**
+ * Reader view for a tab: [available] when the page looks like an article, [on] while the reader view shows,
+ * [failed] when the last try found no article after all.
+ */
+data class ReaderState(val available: Boolean = false, val on: Boolean = false, val failed: Boolean = false)
+
 /** What the UI needs to know about a tab. Nothing here is engine specific. */
 data class TabState(
     val url: String = "",
@@ -107,6 +113,29 @@ interface BrowserTab {
         get() = null
         set(_) {}
 
+    /** What the page is asking the user now (a dialog or a picker), or null. Show it while the tab is on screen. */
+    val prompt: StateFlow<PagePrompt?> get() = NO_PROMPT
+
+    /** A permission the page asks for and the user must answer now, or null. Show it while the tab is on screen. */
+    val permissionRequest: StateFlow<PermissionRequest?> get() = NO_PERMISSION_REQUEST
+
+    /** What the page uses now: camera and microphone while recording, location once allowed on this page. */
+    val permissionsInUse: StateFlow<Set<PermissionKind>> get() = NO_PERMISSIONS_IN_USE
+
+    /** Reader view: whether the page can be shown as an article, and whether it is. */
+    val reader: StateFlow<ReaderState> get() = NO_READER
+
+    /** Shows the page as an article (only the text and its pictures), or the page again. */
+    fun toggleReader() {}
+
+    /** How far the user is pulling the page down from its top, in pixels (0: no pull). For pull to refresh. */
+    val pull: StateFlow<Float> get() = NO_PULL
+
+    /** Called when the user lets go of a pull, with how far it went in pixels. */
+    var onPullReleased: ((Float) -> Unit)?
+        get() = null
+        set(_) {}
+
     /**
      * Asked before the page goes to another address (links and redirects included, fragment kept). Answering
      * true stops the load: the app handles the address itself. Used to catch a sign-in redirect.
@@ -156,6 +185,12 @@ interface BrowserTab {
     fun close()
 }
 
+private val NO_PULL: StateFlow<Float> = kotlinx.coroutines.flow.MutableStateFlow(0f)
+private val NO_PROMPT: StateFlow<PagePrompt?> = kotlinx.coroutines.flow.MutableStateFlow(null)
+private val NO_READER: StateFlow<ReaderState> = kotlinx.coroutines.flow.MutableStateFlow(ReaderState())
+private val NO_PERMISSION_REQUEST: StateFlow<PermissionRequest?> = kotlinx.coroutines.flow.MutableStateFlow(null)
+private val NO_PERMISSIONS_IN_USE: StateFlow<Set<PermissionKind>> = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
+
 /** Creates tabs. The Gecko implementation lives in [GeckoBrowserEngine]. */
 interface BrowserEngine {
     /** A new tab. A [private] tab keeps no cookies, cache or history once it is closed. Its [userAgent] is how it presents itself to websites. A [popup] tab is the window a page just asked for: it
@@ -180,6 +215,12 @@ interface BrowserEngine {
      * none). Tabs apply it before they load an address, and when a page of such a site is reached by a link.
      */
     fun setUserAgentRule(rule: ((url: String) -> UserAgentSpec?)?) {}
+
+    /** The app's rules for what pages may use (location, camera...). Without one, every request is refused. */
+    fun setPermissionPolicy(policy: PermissionPolicy?) {}
+
+    /** Who asks Android for location, camera and microphone access when a page that was allowed needs it. */
+    fun setAndroidPermissionRequester(requester: AndroidPermissionRequester?) {}
 
     /** Sets the tracking protection level for every tab. Open pages need a reload to feel it. */
     fun setTrackingProtection(level: TrackingProtection) {}

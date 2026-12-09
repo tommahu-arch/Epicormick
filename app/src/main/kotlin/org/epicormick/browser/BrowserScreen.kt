@@ -409,6 +409,19 @@ private fun BrowserPane(
     var aboutOpen by remember { mutableStateOf(false) }
     var userAgentOpen by remember { mutableStateOf(false) }
     var sitesOpen by remember { mutableStateOf(false) }
+    var permissionsOpen by remember { mutableStateOf(false) }
+    var permissionManagerOpen by remember { mutableStateOf(false) }
+    val permissionStore = LocalSitePermissions.current
+    // Read so the eye follows every change of the answers.
+    val permissionRules by permissionStore.rules.collectAsStateWithLifecycle()
+    val privatePermissionRules by permissionStore.privateRules.collectAsStateWithLifecycle()
+    val permissionsInUse by tab.permissionsInUse.collectAsStateWithLifecycle()
+    val permissionRequest by tab.permissionRequest.collectAsStateWithLifecycle()
+    val reader by tab.reader.collectAsStateWithLifecycle()
+    val readerContext = LocalContext.current
+    LaunchedEffect(reader.failed) {
+        if (reader.failed) android.widget.Toast.makeText(readerContext, "No article found on this page", android.widget.Toast.LENGTH_SHORT).show()
+    }
     var translateOpen by remember { mutableStateOf(false) }
     var siteInfoOpen by remember { mutableStateOf(false) }
     var findOpen by remember { mutableStateOf(false) }
@@ -476,6 +489,7 @@ private fun BrowserPane(
                 typedAddress != null && suggestions.isNotEmpty() -> focusManager.clearFocus()
                 actionsShown -> focusManager.clearFocus()
                 findOpen -> findOpen = false
+                reader.on -> tab.toggleReader()
                 aboutOpen -> aboutOpen = false
                 downloadsOpen -> downloadsOpen = false
                 historyOpen -> historyOpen = false
@@ -529,6 +543,23 @@ private fun BrowserPane(
     }
 
     if (siteInfoOpen) SiteInfoDialog(state, appSettings.trackingProtection) { siteInfoOpen = false }
+    val permissionSite = org.epicormick.browser.permissions.SitePermissions.siteOf(state.url)
+    val eye = permissionSite?.let {
+        // Named so the state is read here: the eye changes with them.
+        permissionRules; privatePermissionRules
+        eyeState(it, permissionsInUse, permissionStore, isPrivate)
+    }
+    if (permissionsOpen && permissionSite != null) {
+        SitePermissionsDialog(
+            site = permissionSite,
+            private = isPrivate,
+            inUse = permissionsInUse,
+            onReload = tab::reload,
+            onManage = { permissionsOpen = false; permissionManagerOpen = true },
+            onDismiss = { permissionsOpen = false },
+        )
+    }
+    if (permissionManagerOpen) SitePermissionsManager(private = isPrivate) { permissionManagerOpen = false }
     if (translateOpen) {
         var languages by remember { mutableStateOf<Pair<List<Pair<String, String>>, List<Pair<String, String>>>?>(null) }
         var loaded by remember { mutableStateOf(false) }
@@ -594,7 +625,7 @@ private fun BrowserPane(
     // A phone, or a narrow split pane: the address bar cannot share a row with the pill.
     val compact = maxWidth < COMPACT_WIDTH
     // Gone once typing starts, so the suggestions get the room.
-    val showActions = compact && addressFocused && typedAddress == null && !blank && !isSettings
+    val showActions = addressFocused && typedAddress == null && !blank && !isSettings
     SideEffect { actionsShown = showActions }
     // There the two bars are thinner: smaller buttons and less room around them.
     val buttonSize = if (compact) COMPACT_BUTTON else LocalMinimumInteractiveComponentSize.current
@@ -603,7 +634,6 @@ private fun BrowserPane(
         AddressBar(
             url = state.url.takeIf { it != "about:blank" }.orEmpty(),
             tabId = tabId,
-            loading = state.loading,
             secure = state.secure,
             siteInfo = state.url.startsWith("http"),
             blockedCount = state.blocked.values.sum(),
@@ -612,6 +642,10 @@ private fun BrowserPane(
             shield = adState.status == AdBlockStatus.Enabled && !blank,
             shieldBadge = badges[tab].orEmpty(),
             onShield = { adBlock.openPanel(tab) },
+            eye = eye.takeIf { !isSettings },
+            onEye = { permissionsOpen = true },
+            reader = reader.takeIf { (it.available || it.on) && !isSettings },
+            onReader = tab::toggleReader,
             bookmarked = bookmarkTree.findByUrl(state.url) != null,
             canBookmark = !blank,
             compact = compact,
@@ -627,8 +661,6 @@ private fun BrowserPane(
                 resolveInput(text, searchEngine)?.let(openFromAddressBar) ?: focusManager.clearFocus()
             },
             onTyped = { typedAddress = it },
-            onStop = tab::stop,
-            onReload = tab::reload,
             modifier = barModifier,
         )
     }
@@ -644,8 +676,6 @@ private fun BrowserPane(
             Pill(
                 tabCount = tabs.tree.size,
                 treeOpen = treeOpen,
-                canGoBack = state.canGoBack,
-                canGoForward = state.canGoForward,
                 adBlock = adState,
                 onExtensions = onExtensions,
                 onHistory = { historyOpen = true; aboutOpen = false; downloadsOpen = false; treeOpen = false },
@@ -675,6 +705,7 @@ private fun BrowserPane(
                 onTranslate = { if (state.translation == TranslationStatus.Translated) tab.restoreOriginal() else translateOpen = true },
                 userAgentLabel = UserAgents.label(UserAgents.choiceFor(state.userAgent, siteRules.choiceFor(state.url))),
                 onUserAgent = { userAgentOpen = true },
+                onSitePermissions = { permissionManagerOpen = true },
                 onDownloads = { downloadsOpen = true; aboutOpen = false; historyOpen = false; treeOpen = false },
                 onExit = onExit,
                 engineOutdated = engineOutdated,
@@ -706,8 +737,6 @@ private fun BrowserPane(
                     treeOpen = false
                     focusManager.clearFocus()
                 },
-                onBack = tab::goBack,
-                onForward = tab::goForward,
             )
             if (!compact) addressBar(Modifier.weight(1f))
         }
@@ -717,13 +746,27 @@ private fun BrowserPane(
             TabView(tab, modifier = Modifier.fillMaxSize())
             // A new tab shows the speed dial over the (empty) page; typing an address replaces it.
             if (blank && !isSettings) {
-                SpeedDial(
-                    bookmarks, favicons, onOpen = tab::load, query = dialQuery, onQuery = { dialQuery = it },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                // Pulling the bookmarks down syncs them.
+                BookmarksPullRefresh(modifier = Modifier.fillMaxSize()) {
+                    SpeedDial(
+                        bookmarks, favicons, onOpen = tab::load, query = dialQuery, onQuery = { dialQuery = it },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            } else if (!isSettings) {
+                // Pulling the page down from its top reloads it.
+                PagePullRefresh(tab, modifier = Modifier.align(Alignment.TopCenter))
             }
             if (findOpen) {
                 FindBar(tab, findTick, onClose = { findOpen = false }, modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
+            }
+            // Dialogs and pickers the page asks for (alert, <select>, dates, files, sign-in...).
+            if (!isSettings) {
+                PagePrompts(tab, site = remember(state.url) { android.net.Uri.parse(state.url).host.orEmpty().removePrefix("www.") })
+                // What the page asks to use (location, camera...), at the bottom of the pane.
+                permissionRequest?.let { request ->
+                    key(request) { PermissionCard(request, isPrivate, Modifier.align(Alignment.BottomCenter)) }
+                }
             }
             linkPress?.let { press ->
                 LinkMenu(
@@ -774,7 +817,14 @@ private fun BrowserPane(
             }
             if (showActions && !treeOpen) {
                 AddressActions(
+                    compact = compact,
                     loading = state.loading,
+                    canGoBack = state.canGoBack,
+                    canGoForward = state.canGoForward,
+                    onBack = { focusManager.clearFocus(); tab.goBack() },
+                    onForward = { focusManager.clearFocus(); tab.goForward() },
+                    reader = reader.takeIf { it.available || it.on },
+                    onReader = { focusManager.clearFocus(); tab.toggleReader() },
                     bookmarked = bookmarkTree.findByUrl(state.url) != null,
                     onStop = { focusManager.clearFocus(); tab.stop() },
                     onReload = { focusManager.clearFocus(); tab.reload() },
@@ -917,8 +967,6 @@ private fun TabView(tab: BrowserTab, modifier: Modifier = Modifier) {
 private fun Pill(
     tabCount: Int,
     treeOpen: Boolean,
-    canGoBack: Boolean,
-    canGoForward: Boolean,
     adBlock: AdBlockState,
     onExtensions: () -> Unit,
     onHistory: () -> Unit,
@@ -932,6 +980,7 @@ private fun Pill(
     onTranslate: () -> Unit,
     userAgentLabel: String,
     onUserAgent: () -> Unit,
+    onSitePermissions: () -> Unit,
     onDownloads: () -> Unit,
     onExit: () -> Unit,
     engineOutdated: Boolean,
@@ -946,8 +995,6 @@ private fun Pill(
     onToggleTree: () -> Unit,
     onNewTab: () -> Unit,
     onHome: () -> Unit,
-    onBack: () -> Unit,
-    onForward: () -> Unit,
 ) {
     // No background of its own: only the address bar is drawn as an island.
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
@@ -983,18 +1030,6 @@ private fun Pill(
                 Icon(Icons.Default.MoreVert, contentDescription = "Tab menu")
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text("Back") },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) },
-                    enabled = canGoBack,
-                    onClick = { menuOpen = false; onBack() },
-                )
-                DropdownMenuItem(
-                    text = { Text("Forward") },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) },
-                    enabled = canGoForward,
-                    onClick = { menuOpen = false; onForward() },
-                )
                 when (adBlock.status) {
                     AdBlockStatus.Enabled -> DropdownMenuItem(
                         text = { Text("uBlock Origin: on (turn off)") },
@@ -1074,6 +1109,11 @@ private fun Pill(
                     onClick = { menuOpen = false; onUserAgent() },
                 )
                 DropdownMenuItem(
+                    text = { Text("Site permissions\u2026") },
+                    leadingIcon = { EyeGlyph(EyeState.Granted, LocalContentColor.current, Modifier.size(24.dp)) },
+                    onClick = { menuOpen = false; onSitePermissions() },
+                )
+                DropdownMenuItem(
                     text = { Text("Downloads") },
                     leadingIcon = { DownloadIcon() },
                     onClick = { menuOpen = false; onDownloads() },
@@ -1110,7 +1150,6 @@ private fun Pill(
 private fun AddressBar(
     url: String,
     tabId: String,
-    loading: Boolean,
     secure: Boolean,
     siteInfo: Boolean,
     blockedCount: Int,
@@ -1119,6 +1158,10 @@ private fun AddressBar(
     shield: Boolean,
     shieldBadge: String,
     onShield: () -> Unit,
+    eye: EyeState?,
+    onEye: () -> Unit,
+    reader: org.epicormick.browser.engine.ReaderState?,
+    onReader: () -> Unit,
     engine: SearchEngine,
     onEngine: (SearchEngine) -> Unit,
     favicons: FaviconStore,
@@ -1131,8 +1174,6 @@ private fun AddressBar(
     onSubmit: (String) -> Unit,
     onTyped: (String?) -> Unit,
     onFocus: (Boolean) -> Unit,
-    onStop: () -> Unit,
-    onReload: () -> Unit,
     compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -1210,6 +1251,12 @@ private fun AddressBar(
                     }
                 }
             }
+            // What the site may use (location, camera...): red while it uses one of them. Tap to change.
+            if (eye != null && !typing) {
+                IconButton(onClick = onEye) {
+                    EyeGlyph(eye, MaterialTheme.colorScheme.onSurface, Modifier.size(24.dp))
+                }
+            }
             // The lock (or a warning when the page is not secure): tap for the connection, tracking and certificate.
             if (siteInfo && !typing) {
                 Text(
@@ -1234,13 +1281,14 @@ private fun AddressBar(
                         onFocus(it.isFocused)
                     },
             )
-            // x stops a load; the same button refreshes once loaded
-            if (compact) {
-                // They are in AddressActions.
-            } else if (loading) {
-                IconButton(onClick = onStop) { Icon(Icons.Default.Close, contentDescription = "Stop") }
-            } else {
-                IconButton(onClick = onReload) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
+            // Reader view, when the page looks like an article: highlighted while it shows. Back, reload and
+            // forward are in AddressActions, under the bar while it has the focus; a narrow bar has the reader there too.
+            if (!compact && reader != null) {
+                IconButton(onClick = onReader) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides if (reader.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    ) { ReaderIcon(Modifier.semantics { contentDescription = "Reader view" }) }
+                }
             }
             if (!compact) IconButton(onClick = onBookmark, enabled = canBookmark) {
                 // Empty star: not saved yet. Full star: already a bookmark.
@@ -1267,7 +1315,14 @@ private fun AddressBar(
 /** The page buttons of a narrow address bar, shown under it while it has the focus. */
 @Composable
 private fun AddressActions(
+    compact: Boolean,
     loading: Boolean,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    onBack: () -> Unit,
+    onForward: () -> Unit,
+    reader: org.epicormick.browser.engine.ReaderState?,
+    onReader: () -> Unit,
     bookmarked: Boolean,
     onStop: () -> Unit,
     onReload: () -> Unit,
@@ -1277,11 +1332,30 @@ private fun AddressActions(
     modifier: Modifier = Modifier,
 ) {
     Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp, shadowElevation = 8.dp, modifier = modifier) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 16.dp),
+            modifier = Modifier.padding(horizontal = if (compact) 6.dp else 12.dp, vertical = 4.dp),
+        ) {
+            IconButton(onClick = onBack, enabled = canGoBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            // x stops a load; the same button refreshes once loaded
             if (loading) {
                 IconButton(onClick = onStop) { Icon(Icons.Default.Close, contentDescription = "Stop") }
             } else {
                 IconButton(onClick = onReload) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
+            }
+            IconButton(onClick = onForward, enabled = canGoForward) {
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward")
+            }
+            // A wide address bar has the rest itself.
+            if (!compact) return@Row
+            if (reader != null) {
+                IconButton(onClick = onReader) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides if (reader.on) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                    ) { ReaderIcon(Modifier.semantics { contentDescription = "Reader view" }) }
+                }
             }
             IconButton(onClick = onBookmark) {
                 StarGlyph(

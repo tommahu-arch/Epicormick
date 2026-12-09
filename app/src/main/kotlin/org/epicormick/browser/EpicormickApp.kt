@@ -22,11 +22,15 @@ class EpicormickApp : Application() {
         GeckoBrowserEngine(this).also { engine ->
             engine.info.version.substringBefore('.').toIntOrNull()?.let { UserAgents.firefoxMajor = it }
             engine.setUserAgentRule { url -> siteAgents.specFor(url) }
+            engine.setPermissionPolicy(sitePermissions)
         }
     }
 
     /** Sites for which the user chose and remembered a user agent. */
     val siteAgents: SiteAgents by lazy { SiteAgents(FileSiteAgentStorage(File(filesDir, "useragents.txt"))) }
+
+    /** What sites may use: location, camera, microphone, autoplay... */
+    val sitePermissions: SitePermissionStore by lazy { SitePermissionStore(File(filesDir, "permissions.txt")) }
 
     /** Lives as long as the process, so the tabs survive the activity being closed and reopened. */
     val tabs: TabManager by lazy {
@@ -57,7 +61,12 @@ class EpicormickApp : Application() {
                     desktopDefault = { settings.settings.value.desktopSite },
                 ).also { it.onDownload = { request -> downloader.offer(request) } }
             },
-        ).also { it.onPrivateClosed = { downloader.forgetPrivate() } }
+        ).also {
+            it.onPrivateClosed = {
+                downloader.forgetPrivate()
+                sitePermissions.forgetPrivate()
+            }
+        }
     }
 
     /** Fingerprint (or screen lock) before the private tabs are shown. */
@@ -123,7 +132,7 @@ class EpicormickApp : Application() {
                 }
             },
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-            backups = AppBackupSource(this, settings, siteAgents),
+            backups = AppBackupSource(this, settings, siteAgents, sitePermissions),
         ).also { it.watch() }
     }
 

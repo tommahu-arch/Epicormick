@@ -5,6 +5,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only for pages the user allows: Android asks the first time a page needs each one. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Video calls switch the audio to call mode (normal permission, nothing asked). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
     <!-- Fingerprint (or screen lock) before the private tabs are shown. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Passkeys: lets the engine ask Android's Credential Manager for the site being visited, not for the app. -->

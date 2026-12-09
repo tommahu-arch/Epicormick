@@ -9,7 +9,9 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
 ## Features
 
 - **Tree tabs.** A tab opened from another becomes its child. Fold and unfold branches, drag to restructure, lock a tab or a branch, close a tab / a branch / all other branches, undo for every close, recently closed tabs. A magnifier at the top of the tree filters tabs by title or address.
-- **Islands.** A pill (tab count, new tab, private mode, home, menu) and an address bar with the search engine, uBlock Origin shield, connection lock, bookmark, copy-address and share buttons.
+- **Islands.** A pill (tab count, new tab, private mode, home, menu) and an address bar with the search engine, uBlock Origin shield, site permissions eye, connection lock, reader view, bookmark, copy-address and share buttons. Tapping the address shows back, reload and forward under it.
+- **Reader view**: the article alone, with text size, theme (auto, light, sepia, dark) and font, using Mozilla's Readability.
+- **Site permissions**: location, camera, microphone, autoplay (blocked by default), protected content (DRM) and devices on your network, asked per site and remembered; the eye shows what a site may use (red while it uses the camera, microphone or location). No notifications.
 - **Split view.** Two panes, each with its own pill and address bar. Portrait: horizontal separator; landscape: vertical. Drag the separator, double-tap to reset.
 - **Private tabs** behind a fingerprint or screen lock, kept apart from the normal tabs, with no history.
 - **Speed dial, bookmarks and history.**
@@ -45,6 +47,26 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.15
+
+- **Reader view**: a book in the address bar on article pages (on a phone, in the buttons under the address). Text
+  size, theme and font are kept. Uses Mozilla's Readability 0.6.0 (Apache-2.0), shipped unchanged.
+- **Site permissions**: a card asks when a site wants your location, camera, microphone, protected content (DRM) or
+  devices on your network; autoplay is blocked unless allowed for the site. The eye next to the uBlock shield is grey
+  and struck through when nothing is allowed, white when something is, red while the camera, microphone or location
+  is in use; tap it to change each permission. Menu > Site permissions lists every site, with a search box and the
+  defaults. Remembered choices are part of the settings backup. Private tabs forget theirs when closed.
+- **Page dialogs and pickers**: alerts, confirmations, sign-in boxes, lists, colour, date and time pickers, file
+  upload, leave-page and resend-form confirmations, blocked pop-ups, sharing from a page.
+- **Pull to refresh**: pull a page down from its top to reload it; pull the speed dial to sync bookmarks.
+- **Address bar**: the reload button is gone. Tapping the address shows back, reload (stop while loading) and forward
+  under it; Back and Forward left the menu.
+- Icons for every entry of the tab tree's long-press menu.
+- Tried by hand: page dialogs, site permissions (cards, remembered blocks, the eye, the manager, DRM on a demo page;
+  Netflix still refuses Android browsers), tree menu icons on a tablet; reader view and the new address buttons on a
+  phone. Not yet tried: the eye turning red, reader view and the new address buttons on a tablet, permissions in
+  private tabs.
 
 ### 0.0.14
 

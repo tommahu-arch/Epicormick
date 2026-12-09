@@ -22,6 +22,7 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.merge
 import org.epicormick.browser.sync.Snapshot
+import org.epicormick.browser.permissions.SitePermissions
 import org.epicormick.browser.useragent.SiteUserAgents
 import org.epicormick.browser.sync.SyncProvider
 
@@ -208,6 +209,7 @@ class AppBackupSource(
     private val context: Context,
     private val settings: SettingsStore,
     private val siteAgents: SiteAgents,
+    private val permissions: SitePermissionStore,
 ) : BackupSource {
     private val tablet get() = context.resources.configuration.smallestScreenWidthDp >= 600
 
@@ -215,14 +217,23 @@ class AppBackupSource(
         name = android.provider.Settings.Global.getString(context.contentResolver, android.provider.Settings.Global.DEVICE_NAME)
             ?: android.os.Build.MODEL,
         tablet = tablet,
-        settings = settings.export(),
+        // Site permissions ride in the settings (an older version ignores the key it does not know).
+        settings = settings.export() + (PERMISSIONS_KEY to permissions.rules.value.serialize()),
         userAgents = siteAgents.rules.value.serialize(),
     )
 
     override fun restore(snapshot: Snapshot, tablet: Boolean, own: Boolean) {
         settings.restore(snapshot.settings, sameType = own || tablet == this.tablet, exact = own)
         SiteUserAgents.parse(snapshot.userAgents)?.let(siteAgents::replaceAll)
+        // Like desktop sites: only from this device or one of the same type (phone or tablet).
+        if (own || tablet == this.tablet) {
+            snapshot.settings[PERMISSIONS_KEY]?.let(SitePermissions::parse)?.let(permissions::replaceAll)
+        }
     }
 
-    override val changes: Flow<*> get() = merge(settings.settings, siteAgents.rules)
+    override val changes: Flow<*> get() = merge(settings.settings, siteAgents.rules, permissions.rules)
+
+    companion object {
+        const val PERMISSIONS_KEY = "sitePermissions"
+    }
 }

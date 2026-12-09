@@ -197,3 +197,147 @@ fun SplitIcon(modifier: Modifier = Modifier) {
         drawLine(color, Offset(w * 0.5f, h * 0.18f), Offset(w * 0.5f, h * 0.82f), strokeWidth = stroke.width)
     }
 }
+
+// The tab tree's long-press menu. A branch is drawn as a small parent node with an elbow to a child.
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.node(color: androidx.compose.ui.graphics.Color, x: Float, y: Float, side: Float, filled: Boolean) {
+    val w = size.width
+    val sw = 1.8.dp.toPx()
+    if (filled) drawRoundRect(color, Offset(w * x, w * y), Size(w * side, w * side), CornerRadius(w * 0.05f))
+    else drawRoundRect(color, Offset(w * x, w * y), Size(w * side, w * side), CornerRadius(w * 0.05f), style = Stroke(sw))
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.line(color: androidx.compose.ui.graphics.Color, x1: Float, y1: Float, x2: Float, y2: Float) {
+    val w = size.width
+    drawLine(color, Offset(w * x1, w * y1), Offset(w * x2, w * y2), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.cross(color: androidx.compose.ui.graphics.Color, cx: Float, cy: Float, r: Float) {
+    line(color, cx - r, cy - r, cx + r, cy + r)
+    line(color, cx - r, cy + r, cx + r, cy - r)
+}
+
+/** A parent node with an elbow down to a plus: a new child tab. */
+@Composable
+fun NewChildIcon(modifier: Modifier = Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.size(MenuIconSize)) {
+        node(color, 0.12f, 0.12f, 0.26f, filled = false)
+        line(color, 0.25f, 0.38f, 0.25f, 0.72f)
+        line(color, 0.25f, 0.72f, 0.5f, 0.72f)
+        line(color, 0.72f, 0.56f, 0.72f, 0.88f)
+        line(color, 0.56f, 0.72f, 0.88f, 0.72f)
+    }
+}
+
+/** A tab with a cross: close this tab. */
+@Composable
+fun CloseTabIcon(modifier: Modifier = Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.size(MenuIconSize)) {
+        val w = size.width
+        drawRoundRect(color, Offset(w * 0.12f, w * 0.22f), Size(w * 0.76f, w * 0.56f), CornerRadius(w * 0.1f), style = Stroke(1.8.dp.toPx()))
+        cross(color, 0.5f, 0.5f, 0.12f)
+    }
+}
+
+/** A parent node with an elbow to a cross: close the branch. */
+@Composable
+fun CloseBranchIcon(modifier: Modifier = Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.size(MenuIconSize)) {
+        node(color, 0.12f, 0.12f, 0.26f, filled = false)
+        line(color, 0.25f, 0.38f, 0.25f, 0.72f)
+        line(color, 0.25f, 0.72f, 0.5f, 0.72f)
+        cross(color, 0.72f, 0.72f, 0.13f)
+    }
+}
+
+/** A stem with one kept (filled) branch and one crossed out: close all other branches. */
+@Composable
+fun CloseOtherBranchesIcon(modifier: Modifier = Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.size(MenuIconSize)) {
+        line(color, 0.18f, 0.14f, 0.18f, 0.74f)
+        line(color, 0.18f, 0.3f, 0.4f, 0.3f)
+        node(color, 0.44f, 0.17f, 0.26f, filled = true)
+        line(color, 0.18f, 0.74f, 0.4f, 0.74f)
+        cross(color, 0.62f, 0.74f, 0.13f)
+    }
+}
+
+/** One kept (filled) tab above a crossed-out one: close all other tabs. */
+@Composable
+fun CloseOtherTabsIcon(modifier: Modifier = Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.size(MenuIconSize)) {
+        val w = size.width
+        drawRoundRect(color, Offset(w * 0.14f, w * 0.12f), Size(w * 0.72f, w * 0.3f), CornerRadius(w * 0.08f))
+        drawRoundRect(color, Offset(w * 0.14f, w * 0.56f), Size(w * 0.72f, w * 0.32f), CornerRadius(w * 0.08f), style = Stroke(1.8.dp.toPx()))
+        cross(color, 0.5f, 0.72f, 0.08f)
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.padlock(color: androidx.compose.ui.graphics.Color, left: Float, right: Float, open: Boolean) {
+    val w = size.width
+    val sw = 1.8.dp.toPx()
+    val bodyTop = 0.46f
+    drawRoundRect(color, Offset(w * left, w * bodyTop), Size(w * (right - left), w * 0.4f), CornerRadius(w * 0.06f))
+    val shackleW = (right - left) * 0.62f
+    val cx = (left + right) / 2 + if (open) (right - left) * 0.3f else 0f
+    val top = if (open) 0.1f else 0.16f
+    drawArc(
+        color, startAngle = 180f, sweepAngle = 180f, useCenter = false,
+        topLeft = Offset(w * (cx - shackleW / 2), w * top), size = Size(w * shackleW, w * shackleW), style = Stroke(sw),
+    )
+    val legTop = top + shackleW / 2
+    line(color, cx + shackleW / 2, legTop, cx + shackleW / 2, bodyTop)
+    // An open shackle has its left leg out of the body.
+    line(color, cx - shackleW / 2, legTop, cx - shackleW / 2, if (open) legTop + 0.06f else bodyTop)
+}
+
+/** A padlock, closed or [open]: lock or unlock the tab. */
+@Composable
+fun LockIcon(open: Boolean, modifier: Modifier = Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.size(MenuIconSize)) { padlock(color, 0.24f, 0.76f, open) }
+}
+
+/** A stem with two branches beside a padlock: lock or unlock the whole branch. */
+@Composable
+fun LockBranchIcon(open: Boolean, modifier: Modifier = Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.size(MenuIconSize)) {
+        line(color, 0.12f, 0.16f, 0.12f, 0.78f)
+        line(color, 0.12f, 0.4f, 0.3f, 0.4f)
+        line(color, 0.12f, 0.78f, 0.3f, 0.78f)
+        padlock(color, 0.42f, 0.88f, open)
+    }
+}
+
+/** An open book: reader view. */
+@Composable
+fun ReaderIcon(modifier: Modifier = Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.size(MenuIconSize)) {
+        val w = size.width
+        val stroke = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        // Two pages meeting at the spine, a little lower in the middle.
+        val left = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.5f, w * 0.28f)
+            quadraticTo(w * 0.32f, w * 0.18f, w * 0.1f, w * 0.22f)
+            lineTo(w * 0.1f, w * 0.78f)
+            quadraticTo(w * 0.32f, w * 0.74f, w * 0.5f, w * 0.84f)
+            close()
+        }
+        val right = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.5f, w * 0.28f)
+            quadraticTo(w * 0.68f, w * 0.18f, w * 0.9f, w * 0.22f)
+            lineTo(w * 0.9f, w * 0.78f)
+            quadraticTo(w * 0.68f, w * 0.74f, w * 0.5f, w * 0.84f)
+            close()
+        }
+        drawPath(left, color, style = stroke)
+        drawPath(right, color, style = stroke)
+    }
+}
