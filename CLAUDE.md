@@ -41,7 +41,8 @@ Appears when a tab is selected. Top or bottom, set in Settings.
 
 - Search or URL entry
 - Search engine: Google or DuckDuckGo, selectable; default set in Settings
-- `x` stops a load; the same button refreshes once loaded
+- Tapping the address shows back, reload (`x` stops a load) and forward under it, in that order (Thomas, 2026-12-09;
+  no reload button in the bar)
 - Bookmark the current page
 
 **(proposed)**
@@ -49,7 +50,7 @@ Appears when a tab is selected. Top or bottom, set in Settings.
 - Shows domain and connection security; tap for the full URL
 - Hides on scroll down, returns on scroll up
 - Sits just inward of the pill when both share an edge
-- Back and forward via gestures and the `⋮` menu
+- Back and forward via gestures and the popup under the address (removed from `⋮`, Thomas, 2026-12-09)
 - Bookmarking opens a speed-dial folder picker
 
 ### Tab tree
@@ -404,6 +405,17 @@ and backup (local folder, Google Drive), smaller speed dial tiles, circuit-tree 
 
 **v0.0.14 published (2026-12-09)**, on Thomas's go-ahead: pCloud sync (see Sync spec). Seen working on the tablet
 (sign-in, sync, restore); a second device through pCloud not yet tried.
+
+**v0.0.15 published (2026-12-09)**, on Thomas's go-ahead: pull to refresh; page dialogs and pickers
+(`PagePrompts`); site permissions (Thomas's design: `SitePermissions` in `:core-tree`, `GeckoPermissions`,
+`SitePermissionStore`, eye grey/white/red beside the shield, request card, manager under the user agent item, autoplay
+blocked by default, no notifications, backed up with settings); tree menu icons; reader view (built-in extension
+`engine/src/main/assets/reader`, Readability 0.6.0 unchanged, content script talks over `connectNative`, which needs
+`nativeMessagingFromContent`; bump its manifest version on any change); the reader book replaces reload in the bar;
+back/reload/forward in `AddressActions` on every width (on a phone also reader, bookmark, copy, share).
+Seen working: dialogs, permissions and DRM (bitmovin demo; Netflix refuses, error 1044) on the tablet; reader and
+address popup on the phone. Not seen: red eye, reader/popup on the tablet, private-tab permissions.
+Test on the phone (`R3CW40FNQCL`), not on Thomas's tablet, unless he asks (2026-12-09).
 
 ## To confirm
 
