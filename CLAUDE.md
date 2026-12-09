@@ -90,7 +90,7 @@ uBlock Origin, enabled or disabled from the contextual menu.
 - Install the Mozilla-signed add-on from addons.mozilla.org; do not vendor its source
 - The menu switch is global; per-site control stays in uBlock's own popup, which the app must display
 
-## Sync spec (decided 2026-12-08; bookmark sync through a local folder built, no cloud provider yet)
+## Sync spec (decided 2026-12-08; released in 0.0.12 with a local folder and Google Drive)
 
 Bookmark sync and configuration backup between devices.
 
@@ -141,7 +141,7 @@ no two devices write the same bookmark data.
 - Build order: merge rules; a local folder as a test provider; first cloud provider; settings backup and
   restore; second provider.
 
-### Built (branch `feature/sync`, `:core-tree`, package `sync`, unit tested; not run on a device)
+### Built (`:core-tree`, package `sync`, unit tested)
 
 - `SyncState`: records changes by comparing `BookmarkTree` with the last state (the bookmark file is unchanged).
   `record`, `merge`, `joinedWith` (first sync), `toTree`, `serialize`/`parse` (format 1).
@@ -294,8 +294,9 @@ Built beyond the original build order (all in `:app` unless noted):
   screen, else a new top-level classic tab (private tabs are hidden first). Settings > Default browser shows the
   current default and opens Android's default apps screen (an app cannot set it itself).
 - Icon: `art/icon_app.png`, drawn by `art/make_icon.py` on Kilonova's frame (1024 px, rounded square 28..996,
-  14 px outline) in the Dematerialis palette; shipped as PNG mipmaps (no adaptive/themed icon). The previous
-  adaptive icon is in `art/icon-backup-v1/`.
+  14 px outline) in the Dematerialis palette; shipped as PNG mipmaps (no adaptive/themed icon). Since 0.0.12 a
+  circuit-trace tree with a 10 px outline and a low pale (epicormic) shoot, Thomas's idea; own drawing, not traced
+  from the reference picture. The first adaptive icon is in `art/icon-backup-v1/`.
 - Favicons: GeckoView has no favicon callback, so `FaviconStore` fetches `https://<host>/favicon.ico` itself
   (same host, no cookies, 256 KB cap, cached in cacheDir) after a page loads. Sites that only declare icons in
   `<link>` tags show a letter.
@@ -383,6 +384,9 @@ that `dumpsys power` says `mWakefulness=Awake`, and that `dumpsys window` has no
 (the focused window must not be NotificationShade). An unguarded tap once launched another app, and a
 guard that only checked the activity let input go to a locked, dozing screen. Never try to unlock the
 tablet; ask Thomas to.
+
+**v0.0.12 published (2026-12-09)**, on Thomas's go-ahead (0.0.8 to 0.0.11 were test builds, never published): sync
+and backup (local folder, Google Drive), smaller speed dial tiles, circuit-tree icon. Passkeys not retested.
 
 ## To confirm
 

@@ -33,8 +33,7 @@ These services have their own privacy policies.
 
 ## Sync and backup (optional, off by default)
 
-Sync is still in development and may not be in the version you have. Until you turn it on, nothing is created or
-sent.
+Sync is available from version 0.0.12. Until you turn it on, nothing is created or sent.
 
 When you turn it on, Epicormick stores these in a place you choose (a folder on your device, or your own cloud
 account):
@@ -64,9 +63,9 @@ Epicormick's use of information received from Google APIs adheres to the
 [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy),
 including the Limited Use requirements.
 
-### pCloud
+### pCloud (not available yet)
 
-If you choose pCloud, you sign in on pCloud's own page. Epicormick is given access to its own folder only, and uses
+When pCloud is added and you choose it, you sign in on pCloud's own page. Epicormick is given access to its own folder only, and uses
 it solely to store and retrieve the encrypted files described above. It never sees your pCloud password.
 
 ## Changes and contact

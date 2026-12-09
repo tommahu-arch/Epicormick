@@ -2,55 +2,77 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
-"""Draws art/icon_app.png: the Epicormick icon (stem with two leaves) in the Dematerialis palette,
-on the exact frame of Kilonova's icon (art/icon_app.png there): 1024 px, rounded square 28..996, 14 px outline."""
-import math
+"""Draws the Epicormick icon: a tree of circuit traces in the greens of the Dematerialis palette with a 10 px dark
+outline, on the exact frame of Kilonova's icon (1024 px, rounded square 28..996, 14 px outline). The low pale shoot
+on the left trunk is the epicormic one. Writes art/icon_app.png and the launcher PNGs. Run from the repository root."""
 from PIL import Image, ImageDraw
 
 S = 4  # supersampling
 W = 1024
 OUTLINE = (8, 18, 24)        # #081218
 BG = (66, 79, 82)            # #424f52
-STEM = (200, 209, 210)       # #c8d1d2 (light, as the house glyph)
-LEAF_A = (124, 171, 156)     # #7cab9c
-LEAF_B = (88, 123, 119)      # #587b77
-LEAF_C = (114, 164, 154)     # #72a49a
-LW = 14
+DEEP = (104, 152, 140)       # #68988c
+MID = (124, 171, 156)        # #7cab9c
+LEAF = (156, 200, 176)       # #9cc8b0
+NEW = (214, 236, 196)        # #d6ecc4, the new shoot
+LW = 10
+
+# (colour, width, points, node radius at the last point or 0), back to front. Few and thick: the icon has to hold its
+# own among solid shapes at dock size.
+TRACES = [
+    # left trunk
+    (DEEP, 56, [(366, 880), (366, 640), (220, 494), (220, 434)], 62),
+    (DEEP, 46, [(300, 574), (300, 336), (254, 290)], 58),
+    # right trunk
+    (MID, 56, [(658, 880), (658, 660), (820, 498), (820, 470)], 62),
+    (MID, 46, [(724, 594), (724, 336), (770, 290)], 58),
+    # middle trunk
+    (LEAF, 66, [(512, 880), (512, 420), (584, 348), (584, 212)], 72),
+    (LEAF, 50, [(512, 500), (416, 404), (416, 240)], 60),
+    # the epicormic shoot, low on the old wood
+    (NEW, 46, [(366, 766), (260, 660), (232, 660)], 58),
+]
+PADS = [(366, 76), (512, 86), (658, 76)]  # x, width of the feet
 
 img = Image.new("RGBA", (W * S, W * S), (0, 0, 0, 0))
 d = ImageDraw.Draw(img)
 
-def sc(p): return (p[0] * S, p[1] * S)
+def box(x0, y0, x1, y1, r, fill):
+    d.rounded_rectangle([x0 * S, y0 * S, x1 * S, y1 * S], radius=r * S, fill=fill)
 
-# frame
-d.rounded_rectangle([28 * S, 28 * S, 996 * S, 996 * S], radius=157 * S, fill=OUTLINE)
-d.rounded_rectangle([42 * S, 42 * S, 982 * S, 982 * S], radius=143 * S, fill=BG)
+def circle(c, r, fill):
+    d.ellipse([(c[0] - r) * S, (c[1] - r) * S, (c[0] + r) * S, (c[1] + r) * S], fill=fill)
 
-def poly(points, fill, width=LW):
-    pts = [sc(p) for p in points]
-    d.polygon(pts, fill=fill)
-    d.line(pts + [pts[0], pts[1]], fill=OUTLINE, width=width * S, joint="curve")
-    r = width * S / 2
-    for x, y in pts:
-        d.ellipse([x - r, y - r, x + r, y + r], fill=OUTLINE)
+def stroke(points, width, fill):
+    d.line([(x * S, y * S) for x, y in points], fill=fill, width=width * S, joint="curve")
+    for p in points:
+        circle(p, width / 2, fill)
 
-def leaf(base, tip, width, fill):
-    bx, by = base; tx, ty = tip
-    dx, dy = tx - bx, ty - by
-    L = math.hypot(dx, dy)
-    nx, ny = -dy / L, dx / L
-    def at(t, o): return (bx + dx * t + nx * o * width, by + dy * t + ny * o * width)
-    pts = [base, at(0.22, 0.52), at(0.62, 0.5), tip, at(0.7, -0.42), at(0.3, -0.5)]
-    poly(pts, fill)
-    # midrib
-    a, b = sc(at(0.12, 0)), sc(at(0.78, 0))
-    d.line([a, b], fill=OUTLINE, width=9 * S)
+LIFT = 20  # the tree is laid out this much low
+TRACES = [(c, w, [(x, y - LIFT) for x, y in p], r) for c, w, p, r in TRACES]
 
-# leaves first (their bases are hidden behind the trunk), then the trunk, then the bud on top
-leaf((520, 600), (856, 330), 200, LEAF_A)   # right, upper
-leaf((504, 700), (168, 470), 190, LEAF_B)   # left, lower
-poly([(462, 850), (482, 430), (542, 430), (562, 850)], STEM)   # trunk, wider at the foot
-leaf((512, 440), (512, 190), 150, LEAF_C)   # the new shoot on top
+box(28, 28, 996, 996, 157, OUTLINE)
+box(42, 42, 982, 982, 143, BG)
 
-out = img.resize((W, W), Image.LANCZOS)
-out.save("art/icon_app.png")
+# all the outlines first, then all the fills, so that joints stay open
+for _, width, points, _ in TRACES:
+    stroke(points, width + 2 * LW, OUTLINE)
+for x, width in PADS:
+    box(x - width / 2 - LW, 858 - LIFT - LW, x + width / 2 + LW, 926 - LIFT + LW, 12 + LW, OUTLINE)
+for colour, width, points, _ in TRACES:
+    stroke(points, width, colour)
+for (x, width), colour in zip(PADS, (DEEP, LEAF, MID)):
+    box(x - width / 2, 858 - LIFT, x + width / 2, 926 - LIFT, 12, colour)
+
+# the ring nodes
+for colour, _, points, r in TRACES:
+    if r:
+        end = points[-1]
+        circle(end, r + LW, OUTLINE)
+        circle(end, r, colour)
+        circle(end, r * 0.46 + LW / 2, OUTLINE)
+        circle(end, r * 0.46 - LW / 2, BG)
+
+img.resize((W, W), Image.LANCZOS).save("art/icon_app.png")
+for density, px in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
+    img.resize((px, px), Image.LANCZOS).save(f"app/src/main/res/mipmap-{density}/ic_launcher.png")
