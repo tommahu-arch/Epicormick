@@ -81,6 +81,13 @@ class MainActivity : ComponentActivity() {
                 .collect { app.engine.setTrackingProtection(it) }
         }
         lifecycleScope.launch {
+            app.settings.settings.map { it.keepPageText }.distinctUntilChanged().collect { app.pageTexts.setEnabled(it) }
+        }
+        // Closed tabs take their page text with them.
+        lifecycleScope.launch {
+            app.tabs.state.map { it.tree.ids }.distinctUntilChanged().collect { app.pageTexts.retain(it) }
+        }
+        lifecycleScope.launch {
             app.settings.settings.map { it.cookiePolicy }.distinctUntilChanged().collect { app.engine.setCookiePolicy(it) }
         }
         lifecycleScope.launch {
@@ -88,7 +95,7 @@ class MainActivity : ComponentActivity() {
         }
         app.engine.setAndroidPermissionRequester(permissionRequester)
         if (savedInstanceState == null) openLink(intent)
-        setContent { CompositionLocalProvider(LocalSitePermissions provides app.sitePermissions, LocalTrackCleaner provides app.trackCleaner) { BrowserScreen(
+        setContent { CompositionLocalProvider(LocalSitePermissions provides app.sitePermissions, LocalTrackCleaner provides app.trackCleaner, LocalPageTexts provides app.pageTexts) { BrowserScreen(
                 spaces, (application as EpicormickApp).privateLock, bookmarks, history, favicons, adBlock,
                 (application as EpicormickApp).settings, (application as EpicormickApp).downloader,
                 (application as EpicormickApp).siteAgents, (application as EpicormickApp).engine.info,
@@ -162,6 +169,7 @@ class MainActivity : ComponentActivity() {
         tabs.flush()
         (application as EpicormickApp).bookmarks.flush()
         (application as EpicormickApp).history.flush()
+        (application as EpicormickApp).pageTexts.flush()
         (application as EpicormickApp).downloader.flush()
     }
 }

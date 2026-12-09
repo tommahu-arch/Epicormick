@@ -45,7 +45,7 @@ import org.epicormick.browser.engine.FindResult
  * Ctrl+F is pressed again, to put the cursor back in the field with its text selected.
  */
 @Composable
-fun FindBar(tab: BrowserTab, focusTick: Int, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun FindBar(tab: BrowserTab, focusTick: Int, onClose: () -> Unit, modifier: Modifier = Modifier, preset: String? = null) {
     val text = rememberTextFieldState()
     val focus = remember { FocusRequester() }
     var result by remember { mutableStateOf<FindResult?>(null) }
@@ -60,8 +60,24 @@ fun FindBar(tab: BrowserTab, focusTick: Int, onClose: () -> Unit, modifier: Modi
         }
     }
 
-    LaunchedEffect(focusTick) { focus.requestFocus(); text.edit { selectAll() } }
+    LaunchedEffect(focusTick) {
+        if (preset != null) {
+            // Opened by the tab search: the words found, and no keyboard over the match.
+            text.edit { replace(0, length, preset) }
+        } else {
+            focus.requestFocus()
+            text.edit { selectAll() }
+        }
+    }
     LaunchedEffect(Unit) { snapshotFlow { text.text.toString() }.collect { run(true) } }
+    // A page that was still loading (a tab just opened from the tab search) is searched again once loaded.
+    LaunchedEffect(tab) {
+        var wasLoading = false
+        tab.state.collect { state ->
+            if (wasLoading && !state.loading && text.text.isNotEmpty()) run(true)
+            wasLoading = state.loading
+        }
+    }
     DisposableEffect(tab) { onDispose { tab.clearFind() } }
 
     Surface(

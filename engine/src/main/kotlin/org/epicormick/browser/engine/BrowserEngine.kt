@@ -164,6 +164,14 @@ interface BrowserTab {
         get() = null
         set(_) {}
 
+    /**
+     * Called with the visible text of the page (at most about 100,000 characters) once it has settled and again
+     * when the user leaves it, for the tab search. Private tabs never call it.
+     */
+    var onPageText: ((url: String, text: String) -> Unit)?
+        get() = null
+        set(_) {}
+
     /** The user agent string the tab really sends, as the engine builds it. [onResult] is null if it cannot be read. */
     fun readUserAgent(onResult: (String?) -> Unit)
 

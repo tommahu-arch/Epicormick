@@ -172,6 +172,14 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit, modifier: Modifier
         Section("Cookies and site data")
         CookieSettings(settings.cookiePolicy, store::setCookiePolicy)
 
+        Section("Tab search")
+        SwitchRow(
+            title = "Search inside pages",
+            description = "The magnifier in the tab tree also finds tabs by the text of their page, loaded or not. The text of each open tab's page is kept on this device until the tab closes; never for private tabs. Turning this off deletes it.",
+            checked = settings.keepPageText,
+            onChange = store::setKeepPageText,
+        )
+
         Section("Websites")
         TextSizeSetting(settings.textSize, store::setTextSize)
         SwitchRow(

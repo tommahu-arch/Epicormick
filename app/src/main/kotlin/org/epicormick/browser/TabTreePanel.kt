@@ -4,6 +4,18 @@
 
 package org.epicormick.browser
 
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.epicormick.browser.text.PageMatch
+import org.epicormick.browser.text.PageTexts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -79,6 +91,10 @@ fun TabTreePanel(
     favicons: FaviconStore,
     onSelected: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The kept page text, to search inside pages; null in private tabs. */
+    pageTexts: PageTextStore? = null,
+    /** A tab found by its page text was picked: show it and find [words] in it. */
+    onFoundInPage: (tabId: String, words: String) -> Unit = { _, _ -> },
 ) {
     var menuFor by remember { mutableStateOf<String?>(null) }
     // The magnifier: a search field that keeps only the tabs whose title or address contains the text.
@@ -101,6 +117,24 @@ fun TabTreePanel(
         walk(null)
         all
     } else tabs.tree.visibleRows()
+    // Pages that contain the text, for the tabs not already found by title or address.
+    val texts = pageTexts?.texts?.collectAsStateWithLifecycle()?.value
+    val treeOrder = remember(tabs.tree) {
+        val ids = ArrayList<String>()
+        fun walk(parent: String?) { for (child in tabs.tree.children(parent)) { ids += child.id; walk(child.id) } }
+        walk(null)
+        ids
+    }
+    val found by produceState(emptyList<PageMatch>(), needle, texts, treeOrder) {
+        value = if (texts == null || needle.length < 2) {
+            emptyList()
+        } else {
+            delay(150) // typing: wait for a pause
+            withContext(Dispatchers.Default) { texts.search(needle, treeOrder) }
+        }
+    }
+    val titleIds = rows.mapTo(HashSet()) { it.node.id }
+    val pageMatches = if (filtering) found.filter { it.tabId !in titleIds && it.tabId in tabs.tree } else emptyList()
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(searchOpen) { if (searchOpen) searchFocus.requestFocus() }
     val rowsNow by rememberUpdatedState(rows)
@@ -139,12 +173,12 @@ fun TabTreePanel(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     decorator = { inner ->
-                        if (query.text.isEmpty()) Text("Filter tabs", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (query.text.isEmpty()) Text(if (pageTexts != null) "Find tabs and page text" else "Filter tabs", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         inner()
                     },
                     modifier = Modifier.weight(1f).focusRequester(searchFocus),
                 )
-                Text("${rows.size}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp))
+                Text("${rows.size + pageMatches.size}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp))
                 IconButton(onClick = { query.clearText() }, enabled = query.text.isNotEmpty()) {
                     Icon(Icons.Default.Close, contentDescription = "Clear filter")
                 }
@@ -295,7 +329,64 @@ fun TabTreePanel(
                     }
                 }
             }
+            if (pageMatches.isNotEmpty()) {
+                item(key = "page-header") {
+                    Text(
+                        "Found in page",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
+                    )
+                }
+                items(pageMatches, key = { "page:" + it.tabId }) { match ->
+                    PageMatchRow(
+                        match = match,
+                        info = tabs.infos[match.tabId],
+                        icon = tabs.infos[match.tabId]?.url?.let(favicons::iconFor),
+                        selected = match.tabId == tabs.selectedId,
+                        onClick = { onFoundInPage(match.tabId, needle) },
+                    )
+                }
+            }
         }
+        }
+    }
+}
+
+/** A tab found by its page text: its title, and the words around the match with the match in bold. */
+@Composable
+private fun PageMatchRow(match: PageMatch, info: TabInfo?, icon: ImageBitmap?, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+    ) {
+        Favicon(icon = icon, fallback = tabLabel(info))
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(tabLabel(info), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                buildAnnotatedString {
+                    append(match.snippet.substring(0, match.matchStart))
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) {
+                        append(match.snippet.substring(match.matchStart, match.matchStart + match.matchLength))
+                    }
+                    append(match.snippet.substring(match.matchStart + match.matchLength))
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (match.count > 1) {
+            Text(
+                if (match.count >= PageTexts.MAX_COUNT) "${PageTexts.MAX_COUNT}+" else "\u00d7${match.count}",
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
     }
 }

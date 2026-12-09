@@ -111,6 +111,9 @@ class TabManager(
     /** Private mode only: the last tab was closed, so the manager is done (the app discards it). */
     var onEmptied: (() -> Unit)? = null
 
+    /** A tab's page reported its visible text (classic tabs only), for the tab search. Set by the app. */
+    var onPageText: ((tabId: String, url: String, text: String) -> Unit)? = null
+
     /** The title of an already reported page changed or arrived late. */
     var onTitle: ((url: String, title: String) -> Unit)? = null
     private var selectedId: String
@@ -269,6 +272,14 @@ class TabManager(
         if (split == null) return
         split = null
         commit(saveSoon = true)
+    }
+
+    /** Puts each tab of the split in the other pane; the sizes and the focus stay. False if there is no split. */
+    fun swapSplit(): Boolean {
+        val current = split ?: return false
+        split = current.copy(firstId = current.secondId, secondId = current.firstId)
+        commit(saveSoon = true)
+        return true
     }
 
     /** How much of the window the first pane takes (kept between [MIN_RATIO] and 1 - [MIN_RATIO]). */
@@ -457,6 +468,7 @@ class TabManager(
         saveJob?.cancel()
         onVisit = null
         onTitle = null
+        onPageText = null
         onDownload = null
         onEmptied = null
         live.keys.toList().forEach(::closeLive)
@@ -499,6 +511,7 @@ class TabManager(
         tab.onNewWindow = { uri -> if (id in history.tree) openWindow(id, uri) else null }
         tab.onCloseRequested = { if (id in history.tree) closeTab(id) }
         tab.onDownload = { request -> onDownload?.invoke(request) ?: request.close() }
+        if (!privateMode) tab.onPageText = { pageUrl, text -> if (id in history.tree) onPageText?.invoke(id, pageUrl, text) }
         val job = scope.launch { tab.state.collect { onTabState(id, it) } }
         live[id] = LiveTab(tab, job)
         return tab
@@ -511,6 +524,7 @@ class TabManager(
             it.tab.onNewWindow = null
             it.tab.onCloseRequested = null
             it.tab.onDownload = null
+            it.tab.onPageText = null
             it.tab.close()
         }
     }

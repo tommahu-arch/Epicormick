@@ -281,6 +281,14 @@ private fun BrowserContent(
     val onExit: () -> Unit = {
         if (spaces.hasPrivateTabs) confirmExit = true else activity?.finishAndRemoveTask()
     }
+    var swapping by remember { mutableStateOf(false) }
+    LaunchedEffect(swapping) {
+        if (swapping) {
+            androidx.compose.runtime.withFrameNanos { } // the views are gone
+            manager.swapSplit()
+            swapping = false
+        }
+    }
     @Composable
     fun Pane(index: Int, tabId: String, tab: BrowserTab, modifier: Modifier) =
         BrowserPane(
@@ -297,11 +305,18 @@ private fun BrowserContent(
         val split = tabs.split
         if (split == null) {
             Pane(0, tabs.selectedId, tabs.current, Modifier.fillMaxSize())
+        } else if (swapping) {
+            // One frame with no page views: see onSwap.
+            Box(Modifier.fillMaxSize())
         } else {
             SplitLayout(
                 ratio = split.ratio,
                 landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
                 onRatio = manager::setSplitRatio,
+                onClose = manager::endSplit,
+                // A page's view must let go of the page before another view takes it (GeckoView refuses two at once),
+                // so both views go first and come back swapped on the next frame.
+                onSwap = { swapping = true },
                 first = { m -> Pane(0, split.firstId, split.first, m) },
                 second = { m -> Pane(1, split.secondId, split.second, m) },
             )
@@ -316,13 +331,16 @@ private class PaneBackHandlers {
 
 /**
  * Two panes with a draggable separator: portrait (taller than wide) stacks them with a horizontal separator,
- * landscape puts them side by side with a vertical one. Double-tap the separator to get 50/50 back.
+ * landscape puts them side by side with a vertical one. Double-tap the separator to get 50/50 back; long-press it
+ * for a menu (close the split, swap the panes, 50/50).
  */
 @Composable
 private fun SplitLayout(
     ratio: Float,
     landscape: Boolean,
     onRatio: (Float) -> Unit,
+    onClose: () -> Unit,
+    onSwap: () -> Unit,
     first: @Composable (Modifier) -> Unit,
     second: @Composable (Modifier) -> Unit,
 ) {
@@ -332,22 +350,54 @@ private fun SplitLayout(
     val handleColor = MaterialTheme.colorScheme.outline
     @Composable
     fun Separator(modifier: Modifier) {
+        var menuOpen by remember { mutableStateOf(false) }
+        // Set by a long press, until the next touch: a drag after it must not resize behind the menu.
+        var held by remember { mutableStateOf(false) }
+        val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
         Box(
             contentAlignment = Alignment.Center,
             modifier = modifier
                 .pointerInput(landscape) {
-                    detectTapGestures(onDoubleTap = { share = 0.5f; onRatio(0.5f) })
+                    detectTapGestures(
+                        onDoubleTap = { share = 0.5f; onRatio(0.5f) },
+                        onLongPress = {
+                            held = true
+                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            menuOpen = true
+                        },
+                        // Reset when a new touch starts: a drag that follows the long press would end the press early.
+                        onPress = { held = false },
+                    )
                 }
                 .pointerInput(landscape) {
+                    // A long press only fires if the finger has not moved yet, so an ordinary drag never opens the menu.
                     detectDragGestures(
-                        onDragEnd = { onRatio(share) },
-                        onDragCancel = { onRatio(share) },
+                        onDragEnd = { if (!held) onRatio(share) },
+                        onDragCancel = { if (!held) onRatio(share) },
                     ) { change, drag ->
                         change.consume()
-                        share = (share + (if (landscape) drag.x else drag.y) / total).coerceIn(0.2f, 0.8f)
+                        if (!held) share = (share + (if (landscape) drag.x else drag.y) / total).coerceIn(0.2f, 0.8f)
                     }
                 },
         ) {
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Close split view") },
+                    leadingIcon = { SplitIcon() },
+                    onClick = { menuOpen = false; onClose() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Swap panes") },
+                    leadingIcon = { SwapPanesIcon(landscape) },
+                    onClick = { menuOpen = false; onSwap() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Equal sizes") },
+                    leadingIcon = { EqualSplitIcon(landscape) },
+                    enabled = share != 0.5f,
+                    onClick = { menuOpen = false; share = 0.5f; onRatio(0.5f) },
+                )
+            }
             Box(
                 Modifier
                     .then(if (landscape) Modifier.width(4.dp).height(48.dp) else Modifier.height(4.dp).width(48.dp))
@@ -427,10 +477,21 @@ private fun BrowserPane(
     var coverTracksOpen by remember { mutableStateOf(false) }
     var findOpen by remember { mutableStateOf(false) }
     var findTick by remember { mutableStateOf(0) }
-    val openFind: () -> Unit = { findOpen = true; findTick++ }
+    // The words Find in page starts with (set by the tab search), and the tab they are for until it shows.
+    var findPreset by remember { mutableStateOf<String?>(null) }
+    var pendingFind by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val openFind: () -> Unit = { findPreset = null; findOpen = true; findTick++ }
     val focusedNow by rememberUpdatedState(focused)
     LaunchedEffect(Unit) { KeyCommands.findInPage.collect { if (focusedNow) openFind() } }
-    LaunchedEffect(tab) { findOpen = false }
+    LaunchedEffect(tab) {
+        findOpen = false
+        pendingFind?.takeIf { it.first == tabId }?.let { (_, words) ->
+            pendingFind = null
+            findPreset = words
+            findOpen = true
+            findTick++
+        }
+    }
     val siteRules by siteAgents.rules.collectAsStateWithLifecycle()
     var downloadsOpen by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -768,7 +829,10 @@ private fun BrowserPane(
                 PagePullRefresh(tab, modifier = Modifier.align(Alignment.TopCenter))
             }
             if (findOpen) {
-                FindBar(tab, findTick, onClose = { findOpen = false }, modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
+                FindBar(
+                    tab, findTick, onClose = { findOpen = false; findPreset = null },
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp), preset = findPreset,
+                )
             }
             // Dialogs and pickers the page asks for (alert, <select>, dates, files, sign-in...).
             if (!isSettings) {
@@ -849,9 +913,20 @@ private fun BrowserPane(
                     tabs = tabs,
                     manager = manager,
                     favicons = favicons,
+                    pageTexts = if (isPrivate) null else LocalPageTexts.current,
                     onSelected = {
                         focusManager.clearFocus()
                         treeOpen = false
+                    },
+                    onFoundInPage = { id, words ->
+                        focusManager.clearFocus()
+                        treeOpen = false
+                        if (id == tabId) {
+                            findPreset = words; findOpen = true; findTick++
+                        } else {
+                            pendingFind = id to words
+                            manager.select(id)
+                        }
                     },
                     modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 4.dp),
                 )

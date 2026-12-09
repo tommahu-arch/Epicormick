@@ -51,6 +51,17 @@ class AppSettingsTest {
         assertTrue(store.export().values.none { "range=" in it })
     }
 
+    @Test fun `page text for the tab search is kept by default and the choice is backed up`() {
+        val backing = MapBacking()
+        val store = SettingsStore(backing)
+        assertTrue(store.settings.value.keepPageText)
+        store.setKeepPageText(false)
+        assertEquals(false, SettingsStore(backing).settings.value.keepPageText)
+        val other = SettingsStore(MapBacking())
+        other.restore(store.export(), sameType = false)
+        assertEquals(false, other.settings.value.keepPageText)
+    }
+
     @Test fun `defaults`() {
         val s = SettingsStore(MapBacking()).settings.value
         assertEquals(SearchEngine.Google, s.searchEngine)

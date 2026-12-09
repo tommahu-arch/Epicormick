@@ -44,7 +44,17 @@ class EpicormickApp : Application() {
             it.onVisit = { url, title -> history.visit(url, title) }
             it.onTitle = { url, title -> history.titled(url, title) }
             it.onDownload = { request -> downloader.offer(request) }
+            it.onPageText = { id, url, text -> pageTexts.put(id, url, text) }
         }
+    }
+
+    /** The text of each classic tab's page, for the tab tree's search. */
+    val pageTexts: PageTextStore by lazy {
+        PageTextStore(
+            file = File(filesDir, "page-texts.txt"),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            enabled = settings.settings.value.keepPageText,
+        )
     }
 
     /** Classic and private tabs. Private tabs are made on demand, with no storage and no history. */
@@ -144,7 +154,11 @@ class EpicormickApp : Application() {
                 override fun visitedUrls() = history.history.value.entries().map { it.url }
                 override fun historyCount(sinceMs: Long) = history.history.value.countSince(sinceMs)
                 override fun closedTabsCount(sinceMs: Long) = tabs.state.value.closed.count { it.closedAt >= sinceMs }
-                override fun clearHistory(sinceMs: Long) = if (sinceMs <= 0) history.clearAll() else history.clearSince(sinceMs)
+                override fun clearHistory(sinceMs: Long) {
+                    if (sinceMs <= 0) history.clearAll() else history.clearSince(sinceMs)
+                    // The pages' text tells as much as their addresses.
+                    pageTexts.clearSince(sinceMs)
+                }
                 override fun clearClosedTabs(sinceMs: Long) = tabs.clearClosedSince(sinceMs)
                 override fun clearDownloadList(sinceMs: Long) = downloader.clearFinishedSince(sinceMs)
                 override fun clearSitePermissions() = sitePermissions.forgetAllSites()

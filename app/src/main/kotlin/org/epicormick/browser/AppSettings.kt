@@ -31,6 +31,8 @@ data class AppSettings(
     val trackingProtection: org.epicormick.browser.engine.TrackingProtection = org.epicormick.browser.engine.TrackingProtection.Standard,
     /** Text size on web pages, in percent, or null to follow Android's font size. */
     val textSize: Int? = null,
+    /** Keep the text of each tab's page, so the tab tree's magnifier can search inside pages. */
+    val keepPageText: Boolean = true,
     /** Which cookies sites may keep. */
     val cookiePolicy: org.epicormick.browser.engine.CookiePolicy = org.epicormick.browser.engine.CookiePolicy.CrossSiteIsolated,
 )
@@ -69,6 +71,7 @@ class SettingsStore(
         customStartPage = backing.getString(CUSTOM_START_PAGE).orEmpty(),
         downloadFolder = backing.getString(DOWNLOAD_FOLDER)?.takeIf { it.isNotBlank() },
         askBeforeDownload = backing.getBoolean(ASK_BEFORE_DOWNLOAD, true),
+        keepPageText = backing.getBoolean(KEEP_PAGE_TEXT, true),
         requirePrivateLock = backing.getBoolean(PRIVATE_LOCK, true),
         desktopSite = backing.getBoolean(DESKTOP_SITE, defaultDesktopSite),
         trackingProtection = org.epicormick.browser.engine.TrackingProtection.entries
@@ -98,6 +101,7 @@ class SettingsStore(
             START_PAGE to startPage.name,
             CUSTOM_START_PAGE to customStartPage,
             ASK_BEFORE_DOWNLOAD to askBeforeDownload.toString(),
+            KEEP_PAGE_TEXT to keepPageText.toString(),
             PRIVATE_LOCK to requirePrivateLock.toString(),
             DESKTOP_SITE to desktopSite.toString(),
             TRACKING_PROTECTION to trackingProtection.name,
@@ -117,6 +121,7 @@ class SettingsStore(
         StartPage.entries.firstOrNull { it.name == values[START_PAGE] }?.let(::setStartPage)
         values[CUSTOM_START_PAGE]?.let(::setCustomStartPage)
         values[ASK_BEFORE_DOWNLOAD]?.toBooleanStrictOrNull()?.let(::setAskBeforeDownload)
+        values[KEEP_PAGE_TEXT]?.toBooleanStrictOrNull()?.let(::setKeepPageText)
         values[PRIVATE_LOCK]?.toBooleanStrictOrNull()?.takeIf { it || exact }?.let(::setRequirePrivateLock)
         if (sameType) values[DESKTOP_SITE]?.toBooleanStrictOrNull()?.let(::setDesktopSite)
         // A size that suits a tablet's screen may not suit a phone's.
@@ -167,6 +172,11 @@ class SettingsStore(
         _settings.value = _settings.value.copy(downloadFolder = folder)
     }
 
+    fun setKeepPageText(keep: Boolean) {
+        backing.put(KEEP_PAGE_TEXT, keep)
+        _settings.value = _settings.value.copy(keepPageText = keep)
+    }
+
     fun setAskBeforeDownload(ask: Boolean) {
         backing.put(ASK_BEFORE_DOWNLOAD, ask)
         _settings.value = _settings.value.copy(askBeforeDownload = ask)
@@ -195,6 +205,7 @@ class SettingsStore(
         const val PRIVATE_SEARCH_ENGINE = "private_search_engine"
         const val DOWNLOAD_FOLDER = "download_folder"
         const val ASK_BEFORE_DOWNLOAD = "ask_before_download"
+        const val KEEP_PAGE_TEXT = "keep_page_text"
         const val PRIVATE_LOCK = "require_private_lock"
     }
 }

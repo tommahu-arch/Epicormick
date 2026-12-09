@@ -186,6 +186,10 @@ internal class GeckoTab(
     private val readerTab = ReaderTab(session)
     override val reader: StateFlow<ReaderState> = readerTab.state
     override fun toggleReader() = readerTab.toggle()
+    override var onPageText: ((String, String) -> Unit)?
+        get() = readerTab.onText
+        // The script already stays silent in private tabs; this makes sure.
+        set(value) { readerTab.onText = if (isPrivate) null else value }
 
     init {
         session.translationsSessionDelegate = object : SessionTranslation.Delegate {
