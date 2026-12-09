@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
@@ -116,6 +117,7 @@ internal class GeckoTab(
     override var onLinkLongPress: ((LinkPress) -> Unit)? = null
     override var onDownload: ((DownloadRequest) -> Unit)? = null
     override var onSearchSelection: ((String) -> Unit)? = null
+    override var onLoadRequest: ((String) -> Boolean)? = null
     private val isPrivate = private
 
     init {
@@ -194,6 +196,11 @@ internal class GeckoTab(
                     apply(spec)
                     session.reload()
                 }
+            }
+
+            override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
+                val handler = onLoadRequest ?: return null
+                return if (handler(request.uri)) GeckoResult.deny() else null
             }
 
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {

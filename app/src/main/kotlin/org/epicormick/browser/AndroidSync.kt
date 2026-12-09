@@ -139,23 +139,29 @@ class AndroidSyncVault(context: Context) : SyncVault {
         set(value) = prefs.edit().putLong("last", value).apply()
 
     override var dataKey: ByteArray?
-        get() = prefs.getString("key", null)?.let { stored ->
-            try {
-                val bytes = Base64.getDecoder().decode(stored)
-                cipher(Cipher.DECRYPT_MODE, GCMParameterSpec(128, bytes, 0, NONCE)).doFinal(bytes, NONCE, bytes.size - NONCE)
-            } catch (_: GeneralSecurityException) {
-                null
-            } catch (_: IllegalArgumentException) {
-                null
-            }
+        get() = unseal(prefs.getString("key", null))
+        set(value) = prefs.edit().putString("key", seal(value)).apply()
+
+    /** The pCloud access ([org.epicormick.browser.sync.PCloudAccess.serialize]), sealed like the data key. */
+    var pcloud: String?
+        get() = unseal(prefs.getString("pcloud", null))?.toString(Charsets.UTF_8)
+        set(value) = prefs.edit().putString("pcloud", seal(value?.toByteArray(Charsets.UTF_8))).apply()
+
+    private fun unseal(stored: String?): ByteArray? = stored?.let {
+        try {
+            val bytes = Base64.getDecoder().decode(it)
+            cipher(Cipher.DECRYPT_MODE, GCMParameterSpec(128, bytes, 0, NONCE)).doFinal(bytes, NONCE, bytes.size - NONCE)
+        } catch (_: GeneralSecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
         }
-        set(value) {
-            val stored = value?.let {
-                val cipher = cipher(Cipher.ENCRYPT_MODE, null)
-                Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(it))
-            }
-            prefs.edit().putString("key", stored).apply()
-        }
+    }
+
+    private fun seal(value: ByteArray?): String? = value?.let {
+        val cipher = cipher(Cipher.ENCRYPT_MODE, null)
+        Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(it))
+    }
 
     override var state: String?
         get() = try { if (stateFile.exists()) stateFile.readText() else null } catch (_: IOException) { null }

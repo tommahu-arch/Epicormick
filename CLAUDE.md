@@ -174,7 +174,16 @@ no two devices write the same bookmark data.
   sync on asks: Google Drive or a local folder. Turning it off does not withdraw Google's grant. Thomas confirmed it works on
   tablet and phone (2026-12-09). Passkeys still work with the library added
   (webauthn.io and Microsoft, Thomas, 2026-12-09).
-- Not built: reset of a forgotten password, forget a device, pCloud.
+- pCloud (0.0.14 test build): `PCloudProvider` (HTTP JSON API, `Authorization: Bearer`; `:core-tree`, tested against a
+  fake pCloud), `PCloudAuth` (implicit grant, no client secret in the app), `PCloudSignIn` (private engine tab in a
+  dialog; the engine's new `BrowserTab.onLoadRequest` stops the redirect `https://localhost/epicormick-pcloud`).
+  The token (does not expire, per pCloud) is sealed with the Keystore in `AndroidSyncVault.pcloud`; turning sync off
+  forgets it. Token only goes to `api.pcloud.com`/`eapi.pcloud.com` (from the redirect's `hostname`); downloads via
+  `getfilelink` to `*.pcloud.com` without the token. Files live under an `Epicormick` folder made in the token's root
+  (for an app-folder token, where that root is was not documented: check on a device).
+  Seen on the tablet (2026-12-09, screenshot): sign-in, then "Folder: pCloud / Epicormick", "Last synced just now", and
+  a settings restore. Not yet checked: where the folder sits in the pCloud account, a second device.
+- Not built: reset of a forgotten password, forget a device.
 
 ### Open: how to reach the providers (check before building)
 
@@ -182,8 +191,9 @@ no two devices write the same bookmark data.
   registration, but a February 2026 report says it failed, with and without 2FA: test an account first.
   **(proposed)** because accounts may use 2FA, prefer the API with OAuth
   (the app keeps a token, not the account password), if app registration (docs.pcloud.com/my_apps) works.
-  App request `Epicormick` submitted 2026-12-08 (own folder only, all permissions), **pending review**. On approval:
-  get the Client ID; set the redirect URI and implicit grant (not mentioned in the request).
+  App `Epicormick` approved 2026-12-09 (own folder only): Client ID `jcHHObQBX8p` (public). The client secret is not
+  used by the app (implicit grant) and must never be committed. Its settings list the redirect URI
+  `https://localhost/epicormick-pcloud` and allow the implicit grant (done 2026-12-09).
 - Google Drive: no WebDAV, so the Drive API. **Decided (2026-12-09): sign-in through Google Play Services**
   (authorization API), allowed for this only. Browser sign-in was rejected: custom URI schemes are off by default
   for Android clients and Google calls them unsupported. Needs Thomas's Google Cloud project with an Android OAuth
