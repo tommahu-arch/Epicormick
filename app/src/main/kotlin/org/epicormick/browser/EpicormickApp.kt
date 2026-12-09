@@ -6,12 +6,15 @@ package org.epicormick.browser
 
 import android.app.Application
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.epicormick.browser.engine.BrowserEngine
 import org.epicormick.browser.engine.GeckoBrowserEngine
 import org.epicormick.browser.sync.DriveProvider
+import org.epicormick.browser.sync.PCloudAccess
+import org.epicormick.browser.sync.PCloudProvider
 import org.epicormick.browser.sync.UrlHttp
 
 class EpicormickApp : Application() {
@@ -103,14 +106,21 @@ class EpicormickApp : Application() {
         )
     }
 
+    val syncVault: AndroidSyncVault by lazy { AndroidSyncVault(this) }
+
     /** Bookmark sync; off until the user turns it on. */
     val sync: SyncManager by lazy {
         SyncManager(
             bookmarks = bookmarks,
-            vault = AndroidSyncVault(this),
+            vault = syncVault,
             providerFor = { folder ->
-                if (folder == GoogleDrive.FOLDER) DriveProvider(UrlHttp()) { GoogleDrive.token(this) }
-                else LocalFolderProvider(this, folder)
+                when (folder) {
+                    GoogleDrive.FOLDER -> DriveProvider(UrlHttp()) { GoogleDrive.token(this) }
+                    PCloud.FOLDER -> PCloudProvider(UrlHttp()) {
+                        syncVault.pcloud?.let(PCloudAccess::parse) ?: throw IOException("Sign in to pCloud again: turn sync off and on")
+                    }
+                    else -> LocalFolderProvider(this, folder)
+                }
             },
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
             backups = AppBackupSource(this, settings, siteAgents),

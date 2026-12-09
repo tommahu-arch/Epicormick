@@ -107,6 +107,14 @@ interface BrowserTab {
         get() = null
         set(_) {}
 
+    /**
+     * Asked before the page goes to another address (links and redirects included, fragment kept). Answering
+     * true stops the load: the app handles the address itself. Used to catch a sign-in redirect.
+     */
+    var onLoadRequest: ((uri: String) -> Boolean)?
+        get() = null
+        set(_) {}
+
     /** The user agent string the tab really sends, as the engine builds it. [onResult] is null if it cannot be read. */
     fun readUserAgent(onResult: (String?) -> Unit)
 
