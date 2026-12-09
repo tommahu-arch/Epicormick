@@ -77,7 +77,7 @@ Appears when a tab is selected. Top or bottom, set in Settings.
 - Long-press opens the menu; long-press then move starts a drag (today the drag starts from a grip)
 - Tree grows horizontally from the pill's side, with pan and zoom
 
-### Tab search inside pages (built 2026-12-10, branch `feature/page-search`, not yet tried on a device)
+### Tab search inside pages (released in 0.0.17, 2026-12-10; not yet tried by hand)
 
 Thomas chose (2026-12-10) to keep page text on disk so the search works for unloaded tabs.
 
@@ -471,6 +471,9 @@ Test on the phone (`R3CW40FNQCL`), not on Thomas's tablet, unless he asks (2026-
 data, per-site clear and clear on exit, site search, cookie policy), web page text size (follow Android or a size of
 its own) and pinch zoom on every page, chain-link icon for copy address. Thomas decided (2026-12-09) not to show
 cookie counts or data sizes.
+
+**v0.0.17 published (2026-12-10)**, on Thomas's go-ahead, before any hand test: tab search inside pages (page text
+kept on disk per open tab, reader extension 1.2), split view separator menu (close, swap panes, equal sizes).
 
 ## To confirm
 
