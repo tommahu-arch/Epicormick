@@ -77,7 +77,7 @@ Appears when a tab is selected. Top or bottom, set in Settings.
 - Long-press opens the menu; long-press then move starts a drag (today the drag starts from a grip)
 - Tree grows horizontally from the pill's side, with pan and zoom
 
-### Tab search inside pages (released in 0.0.17, 2026-12-10; not yet tried by hand)
+### Tab search inside pages (released in 0.0.17, 2026-12-10; Thomas confirmed it works on the tablet)
 
 Thomas chose (2026-12-10) to keep page text on disk so the search works for unloaded tabs.
 
@@ -343,8 +343,8 @@ Built beyond the original build order (all in `:app` unless noted):
   Long-press the separator (2026-12-10, Thomas): menu with close split view, swap panes (`TabManager.swapSplit`,
   sizes and focus stay), equal sizes. After a long press, dragging does not resize until the next touch. Swapping
   shows no page views for one frame: GeckoView throws "Display already acquired" if a new view attaches a page
-  another view still holds. Thomas confirmed swap panes works on the tablet, no crash (0.0.17, 2026-12-10); the
-  rest of the menu not reported.
+  another view still holds. Thomas confirmed on the tablet (0.0.17, 2026-12-10): the menu, swap panes (no crash)
+  and resizing all work.
 - Menu (⋮): find in page (also Ctrl+F, taken in `MainActivity.dispatchKeyEvent`), translate (GeckoView
   `SessionTranslation`, from/to dialog), save as PDF (`page-YYYYMMDD_HHmmss-domain.pdf`), print (PDF through
   Android's print dialog), screenshot (`captureFullPage`, `capture-YYYYMMDD_hhmmss-domain.png`), split view.
@@ -475,6 +475,7 @@ cookie counts or data sizes.
 
 **v0.0.17 published (2026-12-10)**, on Thomas's go-ahead, before any hand test: tab search inside pages (page text
 kept on disk per open tab, reader extension 1.2), split view separator menu (close, swap panes, equal sizes).
+Thomas confirmed on the tablet (2026-12-10): everything in it works.
 
 ## To confirm
 
