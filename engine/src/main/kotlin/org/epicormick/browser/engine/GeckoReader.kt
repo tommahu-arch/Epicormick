@@ -61,6 +61,9 @@ internal class ReaderTab(val session: GeckoSession) : WebExtension.MessageDelega
     private val _state = MutableStateFlow(ReaderState())
     val state: StateFlow<ReaderState> = _state.asStateFlow()
 
+    /** The page's visible text, for the tab search (never sent by private tabs). */
+    var onText: ((url: String, text: String) -> Unit)? = null
+
     override fun onConnect(port: WebExtension.Port) {
         this.port = port
         port.setDelegate(this)
@@ -73,6 +76,7 @@ internal class ReaderTab(val session: GeckoSession) : WebExtension.MessageDelega
         when (json.optString("type")) {
             "readerable" -> _state.value = _state.value.copy(available = json.optBoolean("value"))
             "reader" -> _state.value = _state.value.copy(on = json.optBoolean("on"), failed = json.optBoolean("failed"))
+            "text" -> onText?.invoke(json.optString("url"), json.optString("text"))
         }
     }
 

@@ -803,6 +803,19 @@ class TabManagerTest {
         assertEquals("t1(t2)", m.shape())
     }
 
+    @Test fun `swapping the panes keeps the sizes and the focused tab`() {
+        val m = manager()
+        m.startSplit() // panes t1 | t2, focus t2
+        m.setSplitRatio(0.3f)
+        assertTrue(m.swapSplit())
+        val split = m.state.value.split!!
+        assertEquals("t2" to "t1", split.firstId to split.secondId)
+        assertEquals(0.3f, split.ratio, 0f)
+        assertEquals("t2", m.selected)
+        m.endSplit()
+        assertFalse(m.swapSplit())
+    }
+
     @Test fun `selecting the other pane's tab only moves the focus`() {
         val m = manager()
         m.startSplit()

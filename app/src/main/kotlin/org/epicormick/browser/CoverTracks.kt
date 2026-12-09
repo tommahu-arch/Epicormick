@@ -108,7 +108,7 @@ fun CoverTracksDialog(url: String, settings: SettingsStore, onReload: () -> Unit
                     val since = choice.range.since(System.currentTimeMillis())
                     cleaner.historyCount(since) to cleaner.closedTabsCount(since)
                 }
-                CheckRow("Browsing history", plural(pages, "page"), choice.history) { choice = choice.copy(history = it) }
+                CheckRow("Browsing history", plural(pages, "page") + ", and the page text kept for the tab search", choice.history) { choice = choice.copy(history = it) }
                 CheckRow("Recently closed tabs", plural(closed, "tab"), choice.closedTabs) { choice = choice.copy(closedTabs = it) }
                 CheckRow("Download list", "The downloaded files stay", choice.downloads) { choice = choice.copy(downloads = it) }
                 CheckRow("Cookies and site data", "Signs you out of most sites", choice.cookies) { choice = choice.copy(cookies = it) }

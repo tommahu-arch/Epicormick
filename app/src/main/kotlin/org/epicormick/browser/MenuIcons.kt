@@ -376,3 +376,32 @@ fun FootprintsIcon(modifier: Modifier = Modifier) {
         print(0.58f, 0.06f)
     }
 }
+
+/** Two panes with arrows pointing at each other's place: swap the panes of a split view. */
+@Composable
+fun SwapPanesIcon(landscape: Boolean, modifier: Modifier = Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.size(MenuIconSize)) {
+        rotate(if (landscape) 0f else 90f, center) {
+            // Left-to-right arrow above, right-to-left below.
+            line(color, 0.18f, 0.36f, 0.82f, 0.36f)
+            line(color, 0.66f, 0.22f, 0.82f, 0.36f)
+            line(color, 0.66f, 0.5f, 0.82f, 0.36f)
+            line(color, 0.82f, 0.64f, 0.18f, 0.64f)
+            line(color, 0.34f, 0.5f, 0.18f, 0.64f)
+            line(color, 0.34f, 0.78f, 0.18f, 0.64f)
+        }
+    }
+}
+
+/** A frame divided in two equal halves: give both panes the same size. */
+@Composable
+fun EqualSplitIcon(landscape: Boolean, modifier: Modifier = Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.size(MenuIconSize)) {
+        val w = size.width
+        val stroke = Stroke(1.8.dp.toPx())
+        drawRoundRect(color, Offset(w * 0.12f, w * 0.2f), Size(w * 0.76f, w * 0.6f), CornerRadius(w * 0.06f), stroke)
+        if (landscape) line(color, 0.5f, 0.2f, 0.5f, 0.8f) else line(color, 0.12f, 0.5f, 0.88f, 0.5f)
+    }
+}

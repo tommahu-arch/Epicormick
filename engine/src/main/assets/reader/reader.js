@@ -162,4 +162,31 @@
     window.scrollTo(0, pageScroll);
     port.postMessage({ type: "reader", on: false });
   }
+
+  // Tab search: the page's visible text, sent once the page has settled and again when it is left (text added
+  // while reading counts), so the tab tree can find the page later, loaded or not. Never from private tabs.
+  const MAX_TEXT = 100000;
+  const isPrivate = !!(browser.extension && browser.extension.inIncognitoContext);
+  let sentText = null;
+  function sendText() {
+    if (isPrivate || page) return; // while the reader view shows, the page's own text is not in the document
+    let text = "";
+    try {
+      text = ((document.body && document.body.innerText) || "").slice(0, MAX_TEXT);
+    } catch (e) {
+      return;
+    }
+    if (text === sentText) return;
+    sentText = text;
+    try {
+      port.postMessage({ type: "text", url: location.href, text });
+    } catch (e) {
+      // The app went away (the tab closed): nothing to tell.
+    }
+  }
+  setTimeout(sendText, 1500);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") sendText();
+  });
+  window.addEventListener("pagehide", sendText);
 })();
