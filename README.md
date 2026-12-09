@@ -55,8 +55,7 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 - Smaller bookmark tiles on the speed dial.
 - New icon.
 - Tried by hand: sync through Google Drive on a tablet and a phone; through a folder, bookmark changes both ways and
-  restoring settings from either device; changing the password. Not retried: passkeys, after adding the Google
-  sign-in library.
+  restoring settings from either device; changing the password; passkeys (webauthn.io, Microsoft).
 - Not built yet: pCloud, resetting a forgotten password, forgetting a device.
 
 ### 0.0.7

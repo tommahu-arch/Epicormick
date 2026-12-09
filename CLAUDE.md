@@ -172,7 +172,8 @@ no two devices write the same bookmark data.
 - Google Drive (0.0.12): `DriveProvider` (Drive API v3 over `HttpURLConnection`, own small JSON reader; `:core-tree`,
   tested against a fake Drive), `GoogleDrive` (Play Services authorization, `play-services-auth` 22.0.0). Turning
   sync on asks: Google Drive or a local folder. Turning it off does not withdraw Google's grant. Thomas confirmed it works on
-  tablet and phone (2026-12-09). Passkeys not retested since the library was added.
+  tablet and phone (2026-12-09). Passkeys still work with the library added
+  (webauthn.io and Microsoft, Thomas, 2026-12-09).
 - Not built: reset of a forgotten password, forget a device, pCloud.
 
 ### Open: how to reach the providers (check before building)
@@ -386,7 +387,7 @@ guard that only checked the activity let input go to a locked, dozing screen. Ne
 tablet; ask Thomas to.
 
 **v0.0.12 published (2026-12-09)**, on Thomas's go-ahead (0.0.8 to 0.0.11 were test builds, never published): sync
-and backup (local folder, Google Drive), smaller speed dial tiles, circuit-tree icon. Passkeys not retested.
+and backup (local folder, Google Drive), smaller speed dial tiles, circuit-tree icon. Passkeys retested by Thomas after release: webauthn.io and Microsoft work.
 
 ## To confirm
 
