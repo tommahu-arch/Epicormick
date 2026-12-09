@@ -170,7 +170,15 @@ private fun PermissionRows(site: String, private: Boolean, inUse: Set<Permission
                             shape = SegmentedButtonDefaults.itemShape(i, options.size),
                             icon = {},
                         ) {
-                            Text(option?.label ?: "Default: ${rules.default(p).label}", maxLines = 1)
+                            if (option != null) {
+                                Text(option.label, maxLines = 1)
+                            } else {
+                                // Two short lines rather than one that a narrow screen cuts ("Default: Block").
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Default", maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                                    Text(rules.default(p).label, maxLines = 1)
+                                }
+                            }
                         }
                     }
                 }
