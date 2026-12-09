@@ -23,49 +23,58 @@ import org.epicormick.browser.engine.TrackingProtection
 
 /** What the user can learn about the page: how the connection is secured, what was blocked, the certificate. */
 @Composable
-fun SiteInfoDialog(state: TabState, level: TrackingProtection, onDismiss: () -> Unit) {
+fun SiteInfoDialog(state: TabState, level: TrackingProtection, siteData: (@Composable () -> Unit)? = null, onDismiss: () -> Unit) {
     val host = runCatching { java.net.URI(state.url).host }.getOrNull().orEmpty()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(host.ifEmpty { "This page" }) },
         text = {
-            SelectionContainer {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Heading("Connection")
-                    Text(
-                        when {
-                            !state.secure -> "Not secure: the connection is not encrypted."
-                            state.mixedContent -> "Encrypted, but part of the page was loaded without encryption."
-                            state.verified -> "Secure: encrypted, and the certificate is trusted."
-                            else -> "Encrypted, but the certificate could not be verified."
-                        },
-                    )
+            // The controls stay out of the selectable text: a long press there must not start a selection.
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                SelectionContainer {
+                    Column {
+                        Heading("Connection")
+                        Text(
+                            when {
+                                !state.secure -> "Not secure: the connection is not encrypted."
+                                state.mixedContent -> "Encrypted, but part of the page was loaded without encryption."
+                                state.verified -> "Secure: encrypted, and the certificate is trusted."
+                                else -> "Encrypted, but the certificate could not be verified."
+                            },
+                        )
 
-                    Heading("Tracking protection: ${level.name}")
-                    val total = state.blocked.values.sum()
-                    if (level == TrackingProtection.Off) {
-                        Text("Off. Change it in Settings.")
-                    } else if (total == 0) {
-                        Text("Nothing blocked on this page.")
-                    } else {
-                        Text("$total blocked on this page")
-                        for ((category, count) in state.blocked.entries.sortedByDescending { it.value }) {
-                            Text("${category.label}: $count", style = MaterialTheme.typography.bodyMedium)
+                        Heading("Tracking protection: ${level.name}")
+                        val total = state.blocked.values.sum()
+                        if (level == TrackingProtection.Off) {
+                            Text("Off. Change it in Settings.")
+                        } else if (total == 0) {
+                            Text("Nothing blocked on this page.")
+                        } else {
+                            Text("$total blocked on this page")
+                            for ((category, count) in state.blocked.entries.sortedByDescending { it.value }) {
+                                Text("${category.label}: $count", style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
                     }
+                }
 
-                    state.certificate?.let { c ->
-                        Heading("Certificate")
-                        Field("Issued to", c.subject)
-                        Field("Issued by", c.issuer)
-                        Field("Valid from", formatDate(c.notBefore))
-                        Field("Valid until", formatDate(c.notAfter))
-                        if (c.altNames.isNotEmpty()) Field("Names", c.altNames.joinToString("\n"))
-                        Field("Public key", c.publicKey)
-                        Field("Signature", c.signatureAlgorithm)
-                        Field("Serial number", c.serialNumber, mono = true)
-                        Field("SHA-256", c.sha256, mono = true)
-                        Field("SHA-1", c.sha1, mono = true)
+                if (siteData != null) Column(Modifier.padding(top = 16.dp)) { siteData() }
+
+                state.certificate?.let { c ->
+                    SelectionContainer {
+                        Column {
+                            Heading("Certificate")
+                            Field("Issued to", c.subject)
+                            Field("Issued by", c.issuer)
+                            Field("Valid from", formatDate(c.notBefore))
+                            Field("Valid until", formatDate(c.notAfter))
+                            if (c.altNames.isNotEmpty()) Field("Names", c.altNames.joinToString("\n"))
+                            Field("Public key", c.publicKey)
+                            Field("Signature", c.signatureAlgorithm)
+                            Field("Serial number", c.serialNumber, mono = true)
+                            Field("SHA-256", c.sha256, mono = true)
+                            Field("SHA-1", c.sha1, mono = true)
+                        }
                     }
                 }
             }

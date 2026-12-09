@@ -420,6 +420,14 @@ class TabManager(
         return true
     }
 
+    /** Forgets the tabs closed at or after [sinceMs] (0: all of them). */
+    fun clearClosedSince(sinceMs: Long) {
+        val kept = closedList.filter { it.closedAt < sinceMs }
+        if (kept.size == closedList.size) return
+        closedList = kept
+        commit(saveSoon = true)
+    }
+
     fun clearClosed() {
         if (closedList.isEmpty()) return
         closedList = emptyList()

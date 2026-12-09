@@ -18,6 +18,7 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.GeckoWebExecutor
+import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.TranslationsController.SessionTranslation
 import org.mozilla.geckoview.WebRequest
 import org.mozilla.geckoview.WebResponse
@@ -28,6 +29,18 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
 
     init {
         installPasskeyFix(runtime)
+        // Pinch zoom works on every page, also those that ask the browser to forbid it.
+        runtime.settings.setForceUserScalableEnabled(true)
+    }
+
+    override fun setTextSize(percent: Int?) {
+        val settings = runtime.settings
+        if (percent == null) {
+            settings.setAutomaticFontSizeAdjustment(true)
+        } else {
+            settings.setAutomaticFontSizeAdjustment(false)
+            settings.setFontSizeFactor(percent / 100f)
+        }
     }
 
     override val info: EngineInfo by lazy {
@@ -46,6 +59,34 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
                 .setEnhancedTrackingProtectionCategory(ContentBlocking.EtpCategory.STRICT)
                 .setEnhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.STRICT)
         }
+    }
+
+    override fun setCookiePolicy(policy: CookiePolicy) {
+        val behavior = when (policy) {
+            CookiePolicy.CrossSiteIsolated -> ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
+            CookiePolicy.NoCrossSite -> ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY
+            CookiePolicy.None -> ContentBlocking.CookieBehavior.ACCEPT_NONE
+        }
+        runtime.settings.contentBlocking.setCookieBehavior(behavior).setCookieBehaviorPrivateMode(behavior)
+    }
+
+    override fun clearData(what: EngineData, onDone: (Boolean) -> Unit) {
+        var flags = 0L
+        if (what.cookies) flags = flags or SIGN_OUT_FLAGS
+        if (what.cache) flags = flags or StorageController.ClearFlags.ALL_CACHES
+        if (what.permissions) flags = flags or StorageController.ClearFlags.PERMISSIONS
+        if (flags == 0L) return onDone(true)
+        runtime.storageController.clearData(flags).accept({ onDone(true) }, { onDone(false) })
+    }
+
+    override fun clearSiteData(baseDomain: String, host: String, onDone: (Boolean) -> Unit) {
+        val flags = SIGN_OUT_FLAGS or StorageController.ClearFlags.ALL_CACHES
+        val storage = runtime.storageController
+        // Both: the base domain is a guess, and the engine's own idea of it may be narrower (shared hosting names).
+        storage.clearDataFromBaseDomain(baseDomain, flags).then(
+            { storage.clearDataFromHost(host, flags) },
+            { _: Throwable -> storage.clearDataFromHost(host, flags) },
+        ).accept({ onDone(true) }, { onDone(false) })
     }
 
     private val blocker = GeckoAdBlocker(runtime)
@@ -463,3 +504,7 @@ private fun describe(cert: java.security.cert.X509Certificate): CertificateInfo 
         altNames = names,
     )
 }
+
+/** Cookies, site storage and HTTP sign-ins: what signs the user out of a site. */
+private const val SIGN_OUT_FLAGS = StorageController.ClearFlags.COOKIES or
+    StorageController.ClearFlags.DOM_STORAGES or StorageController.ClearFlags.AUTH_SESSIONS

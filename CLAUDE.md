@@ -91,6 +91,36 @@ uBlock Origin, enabled or disabled from the contextual menu.
 - Install the Mozilla-signed add-on from addons.mozilla.org; do not vendor its source
 - The menu switch is global; per-site control stays in uBlock's own popup, which the app must display
 
+### Cover your tracks (built 2026-12-09, branch `feature/cover-tracks`, not yet tried by hand)
+
+Clear browsing data plus per-site cookie and data controls, public GeckoView API only (Thomas, 2026-12-09: no
+extension for per-site cookie blocking or cookie listing; GeckoView 162 has neither).
+
+- ⋮ > "Cover your tracks…" (classic tabs only): the current site's controls, then "Clear browsing data" with a
+  range (last hour, 24 hours, 7 days, everything) and checkboxes: history, recently closed tabs, download list
+  (files stay), cookies and site data, cache (also the favicon cache), site permissions (defaults stay). The
+  range applies only to what the app keeps; `StorageController` clears cookies, cache and permissions for all
+  time, and the dialog says so. The last choice is remembered and is not backed up.
+- Per site (in that dialog and in the lock panel): "Clear this site's data" (confirmation, then reload) and
+  "Clear when Epicormick closes". A site is the guessed base domain (`SiteData.siteOf`, no public suffix list);
+  the engine is asked to clear the base domain and the exact host, so shared hosting names (`*.github.io`) clear
+  wider than one blog.
+- Site search (Thomas, 2026-12-09): a magnifier in the dialog's site section finds sites in the history and the
+  clear-on-exit list (`SiteData.searchSites`, prefix matches first, recency kept) or takes a typed site; the
+  picked site gets the same two controls. Only visited sites are listed (no API says which sites hold data).
+  Viewing cookies or stored data would need a built-in extension: not built.
+- Clear on exit: when the activity finishes (Exit, back from the last tab). A flag stays set while the app is in
+  use, so a swipe-away or kill is cleared at the next start, before the tabs are restored.
+- Settings > Cookies and site data: cookie policy (cross-site cookies kept apart, the default; block cross-site;
+  block all), applied to classic and private tabs and backed up with settings; the clear-on-exit list (add/remove).
+- Rules in `:core-tree` `privacy` (`SiteData`, `ClearOnExitSites`, `ClearRange`, `ClearChoice`), app side in
+  `TrackCleaner` (unit tested) and `CoverTracks.kt`.
+
+**(proposed)**
+- Default range "Everything"; default boxes: history, closed tabs, cookies, cache
+- The clear-on-exit list is not in the settings backup yet
+- Clearing does not reload or close open tabs (only "Clear this site's data" reloads the current tab)
+
 ## Sync spec (decided 2026-12-08; released in 0.0.12 with a local folder and Google Drive)
 
 Bookmark sync and configuration backup between devices.

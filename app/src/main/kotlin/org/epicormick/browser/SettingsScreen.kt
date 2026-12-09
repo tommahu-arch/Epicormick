@@ -169,7 +169,11 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit, modifier: Modifier
             }
         }
 
+        Section("Cookies and site data")
+        CookieSettings(settings.cookiePolicy, store::setCookiePolicy)
+
         Section("Websites")
+        TextSizeSetting(settings.textSize, store::setTextSize)
         SwitchRow(
             title = "Request desktop sites",
             description = "New tabs ask for the desktop version of a site (on by default on tablets, off on phones). Some sites show an app promotion instead of the login page on the mobile version. Each tab can pick another user agent in the \u22ee menu.",
@@ -274,5 +278,31 @@ private fun openDefaultAppsSettings(context: android.content.Context) {
             return
         } catch (_: android.content.ActivityNotFoundException) {
         }
+    }
+}
+
+/** Text size on web pages: follow Android's font size, or a size of its own, with a sample line. */
+@Composable
+private fun TextSizeSetting(size: Int?, onChange: (Int?) -> Unit) {
+    val system = (androidx.compose.ui.platform.LocalConfiguration.current.fontScale * 100).toInt()
+    SwitchRow(
+        title = "Text size follows Android",
+        description = "Web pages use Android's font size ($system%). Turn off to choose another size for pages only. Pinch zoom works on every page.",
+        checked = size == null,
+        onChange = { follow -> onChange(if (follow) null else TEXT_SIZES.minBy { kotlin.math.abs(it - system) }) },
+    )
+    if (size != null) {
+        val index = TEXT_SIZES.indexOf(size)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Text("Text size", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            androidx.compose.material3.OutlinedButton(onClick = { onChange(TEXT_SIZES[index - 1]) }, enabled = index > 0) { Text("A\u2212") }
+            Text("$size%", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 12.dp))
+            androidx.compose.material3.OutlinedButton(onClick = { onChange(TEXT_SIZES[index + 1]) }, enabled = index < TEXT_SIZES.lastIndex) { Text("A+") }
+        }
+        Text(
+            "The quick brown fox jumps over the lazy dog.",
+            fontSize = MaterialTheme.typography.bodyLarge.fontSize * (size / 100f),
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
     }
 }

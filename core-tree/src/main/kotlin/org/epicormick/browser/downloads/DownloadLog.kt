@@ -77,6 +77,10 @@ class DownloadLog private constructor(val records: List<DownloadRecord>) {
     /** Takes every download that is not running off the list. */
     fun clearFinished(): DownloadLog = DownloadLog(records.filter { it.status == DownloadStatus.Running })
 
+    /** Forgets the downloads started at or after [sinceMs] that are not running (the files stay). */
+    fun clearFinishedSince(sinceMs: Long): DownloadLog =
+        DownloadLog(records.filter { it.status == DownloadStatus.Running || it.startedAt < sinceMs })
+
     /** Forgets the downloads of private tabs. */
     fun forgetPrivate(): DownloadLog = DownloadLog(records.filterNot { it.isPrivate })
 

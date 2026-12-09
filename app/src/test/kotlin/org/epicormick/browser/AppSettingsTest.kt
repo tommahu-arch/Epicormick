@@ -17,6 +17,40 @@ class AppSettingsTest {
         override fun put(key: String, value: Boolean) { map[key] = value }
     }
 
+    @Test fun `text size follows Android until chosen, and is restored only between devices of the same type`() {
+        val backing = MapBacking()
+        val store = SettingsStore(backing)
+        assertNull(store.settings.value.textSize)
+        store.setTextSize(150)
+        assertEquals(150, SettingsStore(backing).settings.value.textSize)
+        val other = SettingsStore(MapBacking())
+        other.restore(store.export(), sameType = false)
+        assertNull(other.settings.value.textSize)
+        other.restore(store.export(), sameType = true)
+        assertEquals(150, other.settings.value.textSize)
+        store.setTextSize(null)
+        other.restore(store.export(), sameType = true)
+        assertNull(other.settings.value.textSize)
+        // An odd saved value falls back to following Android.
+        assertNull(SettingsStore(MapBacking(mutableMapOf("text_size" to "137"))).settings.value.textSize)
+    }
+
+    @Test fun `cookie policy is saved and restored on any device, the clear choice is not backed up`() {
+        val backing = MapBacking()
+        val store = SettingsStore(backing)
+        assertEquals(org.epicormick.browser.engine.CookiePolicy.CrossSiteIsolated, store.settings.value.cookiePolicy)
+        store.setCookiePolicy(org.epicormick.browser.engine.CookiePolicy.NoCrossSite)
+        assertEquals(org.epicormick.browser.engine.CookiePolicy.NoCrossSite, SettingsStore(backing).settings.value.cookiePolicy)
+        val other = SettingsStore(MapBacking())
+        other.restore(store.export(), sameType = false)
+        assertEquals(org.epicormick.browser.engine.CookiePolicy.NoCrossSite, other.settings.value.cookiePolicy)
+
+        val choice = org.epicormick.browser.privacy.ClearChoice(range = org.epicormick.browser.privacy.ClearRange.LastWeek, cache = false)
+        store.setClearChoice(choice)
+        assertEquals(choice, SettingsStore(backing).clearChoice())
+        assertTrue(store.export().values.none { "range=" in it })
+    }
+
     @Test fun `defaults`() {
         val s = SettingsStore(MapBacking()).settings.value
         assertEquals(SearchEngine.Google, s.searchEngine)

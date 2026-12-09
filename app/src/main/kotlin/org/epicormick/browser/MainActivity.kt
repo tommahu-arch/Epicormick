@@ -53,12 +53,16 @@ class MainActivity : ComponentActivity() {
         permissionResult?.invoke(false)
         permissionResult = null
         (application as EpicormickApp).engine.setAndroidPermissionRequester(null)
+        // Leaving the app (Exit, or back from the last tab), not a rotation: clear the sites listed for it.
+        if (isFinishing) (application as EpicormickApp).trackCleaner.clearOnExit()
         super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Before the tabs are restored: the sites to clear on exit, if the app was last closed without exiting.
+        if (savedInstanceState == null) (application as EpicormickApp).trackCleaner.clearLeftovers()
         val favicons = (application as EpicormickApp).favicons
         val bookmarks = (application as EpicormickApp).bookmarks
         val adBlock = (application as EpicormickApp).engine.adBlock
@@ -76,9 +80,15 @@ class MainActivity : ComponentActivity() {
             app.settings.settings.map { it.trackingProtection }.distinctUntilChanged()
                 .collect { app.engine.setTrackingProtection(it) }
         }
+        lifecycleScope.launch {
+            app.settings.settings.map { it.cookiePolicy }.distinctUntilChanged().collect { app.engine.setCookiePolicy(it) }
+        }
+        lifecycleScope.launch {
+            app.settings.settings.map { it.textSize }.distinctUntilChanged().collect { app.engine.setTextSize(it) }
+        }
         app.engine.setAndroidPermissionRequester(permissionRequester)
         if (savedInstanceState == null) openLink(intent)
-        setContent { CompositionLocalProvider(LocalSitePermissions provides app.sitePermissions) { BrowserScreen(
+        setContent { CompositionLocalProvider(LocalSitePermissions provides app.sitePermissions, LocalTrackCleaner provides app.trackCleaner) { BrowserScreen(
                 spaces, (application as EpicormickApp).privateLock, bookmarks, history, favicons, adBlock,
                 (application as EpicormickApp).settings, (application as EpicormickApp).downloader,
                 (application as EpicormickApp).siteAgents, (application as EpicormickApp).engine.info,
@@ -124,6 +134,7 @@ class MainActivity : ComponentActivity() {
         applySecure()
         (application as EpicormickApp).engineUpdates.check() // at most once a day
         (application as EpicormickApp).sync.requestSync() // does nothing while sync is off
+        (application as EpicormickApp).trackCleaner.inUse()
     }
 
     /**

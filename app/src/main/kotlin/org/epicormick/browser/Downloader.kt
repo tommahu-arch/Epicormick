@@ -178,6 +178,9 @@ class Downloader(
 
     fun clearFinished() = update { it.clearFinished() }
 
+    /** Forgets the downloads started at or after [sinceMs] that are not running; the files stay. */
+    fun clearFinishedSince(sinceMs: Long) = update { it.clearFinishedSince(sinceMs) }
+
     /** Private tabs are gone: stop and forget their downloads. The files they made stay where they are. */
     fun forgetPrivate() {
         _log.value.records.filter { it.isPrivate && it.status == DownloadStatus.Running }.forEach { cancel(it.id) }
