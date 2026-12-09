@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.epicormick.browser.bookmarks.BookmarkTree
+import org.epicormick.browser.bookmarks.Item
 
 /** Where the speed dial is kept between runs. */
 interface BookmarkStorage {
@@ -95,6 +96,14 @@ class BookmarkManager(
     }
 
     fun rename(id: String, title: String) = change { it.rename(id, title.trim().ifEmpty { return@change null }) }
+
+    /** A bookmark's name and address. A blank name or something that is not a page address leaves that part as it was. */
+    fun edit(id: String, title: String, address: String) = change { tree ->
+        val old = tree[id] as? Item.Bookmark ?: return@change null
+        val url = bookmarkAddress(address, old.url) ?: old.url
+        tree.rename(id, title.trim().ifEmpty { old.title })?.setUrl(id, url)
+    }
+
     fun setIcon(id: String, icon: String?) = change { it.setIcon(id, icon) }
     fun move(id: String, newParentId: String?, index: Int) = change { it.move(id, newParentId, index) }
 

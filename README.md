@@ -46,6 +46,10 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.13
+
+- A bookmark's address can be edited: long-press it and choose **Edit** (name and address). Tried by hand.
+
 ### 0.0.12
 
 - Sync and backup (Settings > Sync, off by default), through Google Drive or a folder on the device: bookmarks are

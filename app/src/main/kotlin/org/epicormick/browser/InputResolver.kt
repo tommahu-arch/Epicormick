@@ -57,6 +57,10 @@ fun pageAddress(raw: String): String? {
     return if (looksLikeHost(text)) "https://$text" else null
 }
 
+/** The address a bookmark would get from what was typed, or null. What it already has is always accepted. */
+fun bookmarkAddress(raw: String, current: String): String? =
+    if (raw.trim() == current) current else pageAddress(raw)
+
 fun startPageUrl(settings: AppSettings): String = when (settings.startPage) {
     StartPage.Bookmarks -> BOOKMARKS_PAGE
     StartPage.SearchEnginePage -> settings.searchEngine.homeUrl
