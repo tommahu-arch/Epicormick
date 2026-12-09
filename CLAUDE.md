@@ -181,7 +181,8 @@ no two devices write the same bookmark data.
   forgets it. Token only goes to `api.pcloud.com`/`eapi.pcloud.com` (from the redirect's `hostname`); downloads via
   `getfilelink` to `*.pcloud.com` without the token. Files live under an `Epicormick` folder made in the token's root
   (for an app-folder token, where that root is was not documented: check on a device).
-  Not yet tried on a device.
+  Seen on the tablet (2026-12-09, screenshot): sign-in, then "Folder: pCloud / Epicormick", "Last synced just now", and
+  a settings restore. Not yet checked: where the folder sits in the pCloud account, a second device.
 - Not built: reset of a forgotten password, forget a device.
 
 ### Open: how to reach the providers (check before building)
@@ -191,8 +192,8 @@ no two devices write the same bookmark data.
   **(proposed)** because accounts may use 2FA, prefer the API with OAuth
   (the app keeps a token, not the account password), if app registration (docs.pcloud.com/my_apps) works.
   App `Epicormick` approved 2026-12-09 (own folder only): Client ID `jcHHObQBX8p` (public). The client secret is not
-  used by the app (implicit grant) and must never be committed. The app's settings must list the redirect URI
-  `https://localhost/epicormick-pcloud` and allow the implicit grant.
+  used by the app (implicit grant) and must never be committed. Its settings list the redirect URI
+  `https://localhost/epicormick-pcloud` and allow the implicit grant (done 2026-12-09).
 - Google Drive: no WebDAV, so the Drive API. **Decided (2026-12-09): sign-in through Google Play Services**
   (authorization API), allowed for this only. Browser sign-in was rejected: custom URI schemes are off by default
   for Android clients and Google calls them unsupported. Needs Thomas's Google Cloud project with an Android OAuth
