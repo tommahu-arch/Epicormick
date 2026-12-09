@@ -60,6 +60,28 @@ class BookmarkManagerTest {
         assertTrue(before === m.tree.value)
     }
 
+    @Test fun `edit changes a bookmark's name and address`() {
+        val m = manager()
+        val b = m.addBookmark(ROOT_ID, "Paper", "https://paper.example/")
+        m.edit(b, " News ", "news.example/today")
+        assertEquals("News", m.tree.value[b]!!.title)
+        assertEquals("https://news.example/today", (m.tree.value[b] as Item.Bookmark).url)
+    }
+
+    @Test fun `edit keeps what it cannot use`() {
+        val m = manager()
+        val b = m.addBookmark(ROOT_ID, "Local", "file:///sdcard/a.html")
+        // An address the bookmark already has stays valid, whatever its kind.
+        m.edit(b, "Renamed", "file:///sdcard/a.html")
+        assertEquals("Renamed", m.tree.value[b]!!.title)
+        m.edit(b, "  ", "not an address")
+        assertEquals("Renamed", m.tree.value[b]!!.title)
+        assertEquals("file:///sdcard/a.html", (m.tree.value[b] as Item.Bookmark).url)
+        val before = m.tree.value
+        m.edit(ROOT_ID, "Home", "https://x.example/")
+        assertTrue(before === m.tree.value)
+    }
+
     @Test fun `rename ignores a blank title`() {
         val m = manager()
         val f = m.addFolder(null, "Press")

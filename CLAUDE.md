@@ -389,6 +389,9 @@ tablet; ask Thomas to.
 **v0.0.12 published (2026-12-09)**, on Thomas's go-ahead (0.0.8 to 0.0.11 were test builds, never published): sync
 and backup (local folder, Google Drive), smaller speed dial tiles, circuit-tree icon. Passkeys retested by Thomas after release: webauthn.io and Microsoft work.
 
+**v0.0.13 published (2026-12-09)**, on Thomas's go-ahead: long-press a bookmark > Edit changes its name and address
+(`BookmarkManager.edit`, `bookmarkAddress`). Thomas confirmed it works.
+
 ## To confirm
 
 - All items marked **(proposed)**

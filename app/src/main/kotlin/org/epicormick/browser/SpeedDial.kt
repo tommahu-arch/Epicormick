@@ -4,6 +4,8 @@
 
 package org.epicormick.browser
 
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -257,6 +259,7 @@ fun SpeedDial(
                     ItemMenu(
                         open = menuFor == child.id,
                         onDismiss = { menuFor = null },
+                        renameLabel = if (child is Item.Bookmark) "Edit" else "Rename",
                         onRename = { renaming = child.id },
                         onMove = { moving = child.id },
                         onRemove = { removing = child.id },
@@ -284,12 +287,21 @@ fun SpeedDial(
         )
     }
     renaming?.let { id ->
-        NameDialog(
-            title = "Rename",
-            initial = tree[id]?.title.orEmpty(),
-            onDismiss = { renaming = null },
-            onConfirm = { manager.rename(id, it); renaming = null },
-        )
+        val item = tree[id]
+        if (item is Item.Bookmark) {
+            BookmarkDialog(
+                bookmark = item,
+                onDismiss = { renaming = null },
+                onConfirm = { title, address -> manager.edit(id, title, address); renaming = null },
+            )
+        } else {
+            NameDialog(
+                title = "Rename",
+                initial = item?.title.orEmpty(),
+                onDismiss = { renaming = null },
+                onConfirm = { manager.rename(id, it); renaming = null },
+            )
+        }
     }
     moving?.let { id ->
         val item = tree[id]
@@ -413,9 +425,16 @@ private fun SearchResults(
 }
 
 @Composable
-private fun ItemMenu(open: Boolean, onDismiss: () -> Unit, onRename: () -> Unit, onMove: () -> Unit, onRemove: () -> Unit) {
+private fun ItemMenu(
+    open: Boolean,
+    onDismiss: () -> Unit,
+    onRename: () -> Unit,
+    onMove: () -> Unit,
+    onRemove: () -> Unit,
+    renameLabel: String = "Rename",
+) {
     DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
-        DropdownMenuItem(text = { Text("Rename") }, onClick = { onDismiss(); onRename() })
+        DropdownMenuItem(text = { Text(renameLabel) }, onClick = { onDismiss(); onRename() })
         DropdownMenuItem(text = { Text("Move…") }, onClick = { onDismiss(); onMove() })
         DropdownMenuItem(text = { Text("Remove") }, onClick = { onDismiss(); onRemove() })
     }
@@ -429,6 +448,35 @@ internal fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, o
         title = { Text(title) },
         text = { TextField(value = text, onValueChange = { text = it }, singleLine = true) },
         confirmButton = { TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun BookmarkDialog(bookmark: Item.Bookmark, onDismiss: () -> Unit, onConfirm: (title: String, address: String) -> Unit) {
+    var title by remember { mutableStateOf(bookmark.title) }
+    var address by remember { mutableStateOf(bookmark.url) }
+    val usable = bookmarkAddress(address, bookmark.url) != null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit bookmark") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextField(value = title, onValueChange = { title = it }, label = { Text("Name") }, singleLine = true)
+                TextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    label = { Text("Address") },
+                    isError = !usable,
+                    supportingText = if (usable) null else ({ Text("Not a web address") }),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                    maxLines = 4,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(title, address) }, enabled = usable && title.isNotBlank()) { Text("OK") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
