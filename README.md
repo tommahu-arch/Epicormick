@@ -14,7 +14,7 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
 - **Private tabs** behind a fingerprint or screen lock, kept apart from the normal tabs, with no history.
 - **Speed dial, bookmarks and history.**
 - **Sync and backup** (optional, off by default): bookmarks shared between devices, and each device's settings and
-  user agents backed up with restore points, through Google Drive or a folder on the device. Encrypted on the device
+  user agents backed up with restore points, through Google Drive, pCloud or a folder on the device. Encrypted on the device
   with your password. A forgotten password cannot be recovered.
 - **Ad blocking** with uBlock Origin (installed from addons.mozilla.org, not bundled).
 - **Tracking protection** (Firefox's Enhanced Tracking Protection: off, standard, strict) and a lock panel with the connection, what was blocked and the parsed certificate.
@@ -45,6 +45,14 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.14
+
+- Sync and backup through **pCloud**: sign in on pCloud's own page (shown in a private tab that keeps nothing);
+  Epicormick gets access to its own folder only and keeps the access token on the device, encrypted. Turning sync off
+  forgets it; the access can also be withdrawn in your pCloud account.
+- Tried by hand: signing in, a sync and restoring settings through pCloud on a tablet. Not yet tried: a second device
+  through pCloud.
 
 ### 0.0.13
 
