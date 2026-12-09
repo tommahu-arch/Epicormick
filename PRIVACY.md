@@ -67,7 +67,7 @@ including the Limited Use requirements.
 
 Available from version 0.0.14. If you choose pCloud, you sign in on pCloud's own page, shown in a private tab that
 keeps nothing afterwards. Epicormick is given access to its own folder only, and uses it solely to store and
-retrieve the encrypted files described above. It never sees your pCloud password: pCloud gives it an access token,
+retrieve the encrypted files described above. It does not read or keep your pCloud password: pCloud gives it an access token,
 which stays on your device, encrypted with a key held by Android, and is used only with pCloud's servers. Turning
 sync off deletes the token from the device; you can also withdraw the access in your pCloud account's settings.
 
