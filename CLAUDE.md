@@ -402,6 +402,9 @@ and backup (local folder, Google Drive), smaller speed dial tiles, circuit-tree 
 **v0.0.13 published (2026-12-09)**, on Thomas's go-ahead: long-press a bookmark > Edit changes its name and address
 (`BookmarkManager.edit`, `bookmarkAddress`). Thomas confirmed it works.
 
+**v0.0.14 published (2026-12-09)**, on Thomas's go-ahead: pCloud sync (see Sync spec). Seen working on the tablet
+(sign-in, sync, restore); a second device through pCloud not yet tried.
+
 ## To confirm
 
 - All items marked **(proposed)**
