@@ -90,6 +90,109 @@ uBlock Origin, enabled or disabled from the contextual menu.
 - Install the Mozilla-signed add-on from addons.mozilla.org; do not vendor its source
 - The menu switch is global; per-site control stays in uBlock's own popup, which the app must display
 
+## Sync spec (decided 2026-12-08; released in 0.0.12 with a local folder and Google Drive)
+
+Bookmark sync and configuration backup between devices.
+
+- Opt-in setting, **off by default**. While off: no cloud service is contacted and no files are created.
+- Providers for now: **Google Drive** and **pCloud**. Others may follow, so keep a small provider interface
+  (list, read, write, delete, make folder).
+- Backup is automatic once enabled.
+- Encrypted from the first version. Password only: **no passkeys**.
+
+### Cloud layout
+
+```
+Epicormick/
+  <key file>              salt, Argon2id parameters, wrapped data key
+  Bookmarks/<device-id>   each device writes only its own file
+  Devices/<device-id>     one file: that device's name, type, settings, user agent rules
+```
+
+Device ids are random. Each device reads every bookmark file, merges, and writes the result to its own file, so
+no two devices write the same bookmark data.
+
+### Merge
+
+- Each bookmark and folder carries a last-changed time; deletions are recorded so removed items do not return.
+- Both sides changed the same item (rename, move): the latest change wins.
+- The merge lives in `:core-tree` with unit tests, written before any provider.
+
+### Encryption
+
+- AES-256-GCM for every file. A random data key encrypts them.
+- **Argon2id** turns the password into the key that wraps the data key, so changing the password does not
+  re-encrypt the files. Library: Bouncy Castle (MIT-style licence); pin the version.
+- The password is typed once per device; the data key is then kept protected by the Android Keystore.
+- Device names and settings are inside the encrypted data.
+- A forgotten password means the cloud copy cannot be recovered. Setup must say so and suggest saving it in a
+  password manager. A device already set up can reset sync with a new password.
+- Never upload cloud credentials, private tabs or anything from them.
+
+**(proposed)**
+- Scope: bookmarks are synced; settings and user agent rules are backed up. No tabs, no history.
+- Sync when the app opens and shortly after a change.
+- Restoring settings is manual (pick the device to copy from). The download folder is left out; desktop/mobile
+  sites is restored only between devices of the same type.
+- First sync: merge entries with the same address in the same folder.
+- A "forget this device" action, once another device has merged its bookmarks.
+- A format version in every file; an older app must not overwrite newer data.
+- Argon2id parameters: 64 MiB, 3 iterations, parallelism 1 (check speed on the phone).
+- Build order: merge rules; a local folder as a test provider; first cloud provider; settings backup and
+  restore; second provider.
+
+### Built (`:core-tree`, package `sync`, unit tested)
+
+- `SyncState`: records changes by comparing `BookmarkTree` with the last state (the bookmark file is unchanged).
+  `record`, `merge`, `joinedWith` (first sync), `toTree`, `serialize`/`parse` (format 1).
+- Merge rules chosen while building: an edit later than a deletion brings the item back; what is added to a folder
+  deleted elsewhere moves to Bookmarks; folders moved into each other: the older move goes to Bookmarks; only a
+  real rearrangement counts as an order change.
+- `SyncCrypto`: key file and data files; Bouncy Castle 1.87 (adds about 6 MB to the APK while shrinking is off).
+- For the app layer: **never `record` a tree that failed to load** (`BookmarkManager` falls back to an empty one,
+  which would delete everything on every device); keep the state in app storage; seal each file under its path in
+  the cloud layout; wrap the data key with the Android Keystore.
+
+- App layer (`:app`): `SyncManager` (unit tested), `LocalFolderProvider` (system folder picker, test provider),
+  `AndroidSyncVault`, Settings > Sync (`SyncSettings`). Syncs at app start and 3 s after a bookmark change. If the
+  bookmark file did not load, the sync state is dropped so nothing is deleted elsewhere. New passwords need 10
+  characters **(proposed)**. Bookmarks saved from a private tab are ordinary bookmarks and are synced.
+- 0.0.8 test build (not published) on tablet and phone. Thomas confirmed 2026-12-09: sync works from the tablet to
+  the phone (folder `.epicormick` copied across). And back (2026-12-09): an addition, a deletion and a move made on the phone all arrived on the tablet. The password dialog now names the picked
+  folder (added after a wrong pick; not yet seen on a device).
+- Settings and user agent backup (`DeviceBackup`, format 2; `AppBackupSource`), design by Thomas: each device has a
+  "latest" entry, updated automatically, and up to 30 snapshots, made by "Sync now" (not if nothing changed since the newest) and before every restore, always (a
+  restore without a saved restore point changes nothing). Settings > Sync > "Restore settings": pick a device (this
+  one included), then a snapshot. A restore replaces settings and user agent rules; never the download folder; from
+  another device, desktop sites only between the same type and the private tabs' lock is never switched off; own
+  snapshots restore exactly. Bookmarks are not in snapshots. 0.0.10 test build: Thomas confirmed restoring the
+  tablet's own snapshots works; and (2026-12-09) restoring the phone's settings on the tablet works.
+- Change password (Settings > Sync, needs the current one): rewrites the key file only, so the data key stays and
+  devices already set up carry on. Thomas confirmed it works on the tablet (0.0.11).
+- Google Drive (0.0.12): `DriveProvider` (Drive API v3 over `HttpURLConnection`, own small JSON reader; `:core-tree`,
+  tested against a fake Drive), `GoogleDrive` (Play Services authorization, `play-services-auth` 22.0.0). Turning
+  sync on asks: Google Drive or a local folder. Turning it off does not withdraw Google's grant. Thomas confirmed it works on
+  tablet and phone (2026-12-09). Passkeys not retested since the library was added.
+- Not built: reset of a forgotten password, forget a device, pCloud.
+
+### Open: how to reach the providers (check before building)
+
+- pCloud: WebDAV (`ewebdav.pcloud.com` EU, `webdav.pcloud.com` US) or its own API. WebDAV needs no app
+  registration, but a February 2026 report says it failed, with and without 2FA: test an account first.
+  **(proposed)** because accounts may use 2FA, prefer the API with OAuth
+  (the app keeps a token, not the account password), if app registration (docs.pcloud.com/my_apps) works.
+  App request `Epicormick` submitted 2026-12-08 (own folder only, all permissions), **pending review**. On approval:
+  get the Client ID; set the redirect URI and implicit grant (not mentioned in the request).
+- Google Drive: no WebDAV, so the Drive API. **Decided (2026-12-09): sign-in through Google Play Services**
+  (authorization API), allowed for this only. Browser sign-in was rejected: custom URI schemes are off by default
+  for Android clients and Google calls them unsupported. Needs Thomas's Google Cloud project with an Android OAuth
+  client (package name and certificate SHA-1), set to "In production" (testing tokens expire after 7 days). No Play
+  Store publication involved. **(proposed)** scope `drive.file` (a visible `Epicormick` folder).
+  Cloud project `epicormick` (2026-12-09): Drive API enabled; Android client
+  `459591397030-5f6ji1bmc4o2s3h6n1668u0bfio11n2g.apps.googleusercontent.com` (public; sign-in matches by package and
+  certificate, so the code may not need it). Privacy policy: `PRIVACY.md` on `main`; keep it true when building sync.
+  Publishing status: In production (confirmed by Thomas).
+
 ## Architecture
 
 - Modules:
@@ -105,6 +208,7 @@ uBlock Origin, enabled or disabled from the contextual menu.
 Project code is MPL-2.0 (decided). The rest of this section is **(proposed)**.
 
 - Dependencies: Apache-2.0, MIT, BSD, ISC or MPL only. Ask before adding anything else.
+  Exception decided by Thomas (2026-12-09): the Google Play Services library needed for the Drive sync sign-in.
   GeckoView's POM pulls in `com.google.android.gms:play-services-fido` (Google Play Services licence, not on
   this list). Decide whether to keep or exclude it.
 - Candy browser (sk2andy/candy-browser) is UI inspiration only. Its first-party code is
@@ -190,8 +294,9 @@ Built beyond the original build order (all in `:app` unless noted):
   screen, else a new top-level classic tab (private tabs are hidden first). Settings > Default browser shows the
   current default and opens Android's default apps screen (an app cannot set it itself).
 - Icon: `art/icon_app.png`, drawn by `art/make_icon.py` on Kilonova's frame (1024 px, rounded square 28..996,
-  14 px outline) in the Dematerialis palette; shipped as PNG mipmaps (no adaptive/themed icon). The previous
-  adaptive icon is in `art/icon-backup-v1/`.
+  14 px outline) in the Dematerialis palette; shipped as PNG mipmaps (no adaptive/themed icon). Since 0.0.12 a
+  circuit-trace tree with a 10 px outline and a low pale (epicormic) shoot, Thomas's idea; own drawing, not traced
+  from the reference picture. The first adaptive icon is in `art/icon-backup-v1/`.
 - Favicons: GeckoView has no favicon callback, so `FaviconStore` fetches `https://<host>/favicon.ico` itself
   (same host, no cookies, 256 KB cap, cached in cacheDir) after a page loads. Sites that only declare icons in
   `<link>` tags show a letter.
@@ -279,6 +384,9 @@ that `dumpsys power` says `mWakefulness=Awake`, and that `dumpsys window` has no
 (the focused window must not be NotificationShade). An unguarded tap once launched another app, and a
 guard that only checked the activity let input go to a locked, dozing screen. Never try to unlock the
 tablet; ask Thomas to.
+
+**v0.0.12 published (2026-12-09)**, on Thomas's go-ahead (0.0.8 to 0.0.11 were test builds, never published): sync
+and backup (local folder, Google Drive), smaller speed dial tiles, circuit-tree icon. Passkeys not retested.
 
 ## To confirm
 

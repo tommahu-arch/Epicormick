@@ -71,4 +71,23 @@ class AppSettingsTest {
         SettingsStore(backing, defaultDesktopSite = false).setDesktopSite(true)
         assertEquals(true, SettingsStore(backing, defaultDesktopSite = false).settings.value.desktopSite)
     }
+
+    @Test fun `a restore copies what it should and no more`() {
+        val from = SettingsStore(MapBacking(), defaultDesktopSite = true)
+        from.setSearchEngine(SearchEngine.DuckDuckGo)
+        from.setRequirePrivateLock(false)
+        from.setDownloadFolder("content://there")
+        val to = SettingsStore(MapBacking(), defaultDesktopSite = false)
+        to.restore(from.export(), sameType = false)
+        assertEquals(SearchEngine.DuckDuckGo, to.settings.value.searchEngine)
+        assertEquals(false, to.settings.value.desktopSite)
+        assertEquals(true, to.settings.value.requirePrivateLock)
+        assertNull(to.settings.value.downloadFolder)
+        to.restore(from.export(), sameType = true)
+        assertEquals(true, to.settings.value.desktopSite)
+        to.restore(from.export(), sameType = true, exact = true)
+        assertEquals(false, to.settings.value.requirePrivateLock)
+        to.restore(mapOf("search_engine" to "Bing"), sameType = true)
+        assertEquals(SearchEngine.DuckDuckGo, to.settings.value.searchEngine)
+    }
 }

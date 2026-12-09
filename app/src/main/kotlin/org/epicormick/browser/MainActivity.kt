@@ -25,6 +25,8 @@ class MainActivity : ComponentActivity() {
         val favicons = (application as EpicormickApp).favicons
         val bookmarks = (application as EpicormickApp).bookmarks
         val adBlock = (application as EpicormickApp).engine.adBlock
+        // Made now, before any bookmark can change: see SyncManager's start.
+        (application as EpicormickApp).sync
         // Not in Application.onCreate: that runs in every Gecko child process too, and must not start Gecko.
         // Pages the add-on wants to show (its dashboard) open as child tabs.
         val spaces = (application as EpicormickApp).spaces
@@ -83,6 +85,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         applySecure()
         (application as EpicormickApp).engineUpdates.check() // at most once a day
+        (application as EpicormickApp).sync.requestSync() // does nothing while sync is off
     }
 
     /**

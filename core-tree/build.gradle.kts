@@ -12,5 +12,6 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.bouncycastle)
     testImplementation(libs.junit)
 }

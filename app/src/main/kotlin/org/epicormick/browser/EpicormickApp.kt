@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.epicormick.browser.engine.BrowserEngine
 import org.epicormick.browser.engine.GeckoBrowserEngine
+import org.epicormick.browser.sync.DriveProvider
+import org.epicormick.browser.sync.UrlHttp
 
 class EpicormickApp : Application() {
     val engine: BrowserEngine by lazy {
@@ -99,6 +101,20 @@ class EpicormickApp : Application() {
             storage = FileBookmarkStorage(File(filesDir, "bookmarks.txt")),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         )
+    }
+
+    /** Bookmark sync; off until the user turns it on. */
+    val sync: SyncManager by lazy {
+        SyncManager(
+            bookmarks = bookmarks,
+            vault = AndroidSyncVault(this),
+            providerFor = { folder ->
+                if (folder == GoogleDrive.FOLDER) DriveProvider(UrlHttp()) { GoogleDrive.token(this) }
+                else LocalFolderProvider(this, folder)
+            },
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            backups = AppBackupSource(this, settings, siteAgents),
+        ).also { it.watch() }
     }
 
     val favicons: FaviconStore by lazy {

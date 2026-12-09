@@ -4,7 +4,7 @@ An Android tablet browser with tree-style tabs and a minimal, island-based UI, b
 
 The name comes from epicormic shoots: new growth from dormant buds on a trunk or branch.
 
-Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No root, no telemetry, no analytics.
+Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No root, no telemetry, no analytics. See the [privacy policy](PRIVACY.md).
 
 ## Features
 
@@ -13,6 +13,9 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
 - **Split view.** Two panes, each with its own pill and address bar. Portrait: horizontal separator; landscape: vertical. Drag the separator, double-tap to reset.
 - **Private tabs** behind a fingerprint or screen lock, kept apart from the normal tabs, with no history.
 - **Speed dial, bookmarks and history.**
+- **Sync and backup** (optional, off by default): bookmarks shared between devices, and each device's settings and
+  user agents backed up with restore points, through Google Drive or a folder on the device. Encrypted on the device
+  with your password. A forgotten password cannot be recovered.
 - **Ad blocking** with uBlock Origin (installed from addons.mozilla.org, not bundled).
 - **Tracking protection** (Firefox's Enhanced Tracking Protection: off, standard, strict) and a lock panel with the connection, what was blocked and the parsed certificate.
 - **Search engines**: Google (default for normal tabs) and DuckDuckGo (default for private tabs). The icon in the address bar switches engine for the tab.
@@ -42,6 +45,19 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.12
+
+- Sync and backup (Settings > Sync, off by default), through Google Drive or a folder on the device: bookmarks are
+  merged between devices; settings and user agent rules are saved per device, with up to 30 restore points; the
+  password can be changed. Everything is encrypted before it leaves the app (AES-256-GCM, Argon2id).
+- Google Drive: the app can only see the files it creates. Signing in uses Google Play Services.
+- Smaller bookmark tiles on the speed dial.
+- New icon.
+- Tried by hand: sync through Google Drive on a tablet and a phone; through a folder, bookmark changes both ways and
+  restoring settings from either device; changing the password. Not retried: passkeys, after adding the Google
+  sign-in library.
+- Not built yet: pCloud, resetting a forgotten password, forgetting a device.
 
 ### 0.0.7
 
@@ -112,4 +128,4 @@ First public build. Everything above is in, with these caveats:
 
 ## Licence
 
-MPL-2.0. See `LICENSE`. Dependencies are Apache-2.0, MIT, BSD, ISC or MPL, apart from the Google Play Services FIDO library that GeckoView's POM pulls in.
+MPL-2.0. See `LICENSE`. Dependencies are Apache-2.0, MIT, BSD, ISC or MPL, apart from Google Play Services libraries: FIDO, which GeckoView's POM pulls in, and the authorization library used to sign in to Google Drive.

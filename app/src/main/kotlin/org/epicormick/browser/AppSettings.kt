@@ -68,6 +68,37 @@ class SettingsStore(
             .firstOrNull { it.name == backing.getString(TRACKING_PROTECTION) } ?: org.epicormick.browser.engine.TrackingProtection.Standard,
     )
 
+    /** The settings that make sense on another device (not the download folder), as text for the backup. */
+    fun export(): Map<String, String> = with(_settings.value) {
+        mapOf(
+            SEARCH_ENGINE to searchEngine.name,
+            PRIVATE_SEARCH_ENGINE to privateSearchEngine.name,
+            START_PAGE to startPage.name,
+            CUSTOM_START_PAGE to customStartPage,
+            ASK_BEFORE_DOWNLOAD to askBeforeDownload.toString(),
+            PRIVATE_LOCK to requirePrivateLock.toString(),
+            DESKTOP_SITE to desktopSite.toString(),
+            TRACKING_PROTECTION to trackingProtection.name,
+        )
+    }
+
+    /**
+     * Applies what [export] gave on another device; unknown or odd values are ignored. Desktop sites follows
+     * only a device of the [sameType] (phone or tablet). The private tabs' lock is never switched off, unless
+     * [exact]: this device going back to one of its own snapshots.
+     */
+    fun restore(values: Map<String, String>, sameType: Boolean, exact: Boolean = false) {
+        SearchEngine.entries.firstOrNull { it.name == values[SEARCH_ENGINE] }?.let(::setSearchEngine)
+        SearchEngine.entries.firstOrNull { it.name == values[PRIVATE_SEARCH_ENGINE] }?.let(::setPrivateSearchEngine)
+        StartPage.entries.firstOrNull { it.name == values[START_PAGE] }?.let(::setStartPage)
+        values[CUSTOM_START_PAGE]?.let(::setCustomStartPage)
+        values[ASK_BEFORE_DOWNLOAD]?.toBooleanStrictOrNull()?.let(::setAskBeforeDownload)
+        values[PRIVATE_LOCK]?.toBooleanStrictOrNull()?.takeIf { it || exact }?.let(::setRequirePrivateLock)
+        if (sameType) values[DESKTOP_SITE]?.toBooleanStrictOrNull()?.let(::setDesktopSite)
+        org.epicormick.browser.engine.TrackingProtection.entries
+            .firstOrNull { it.name == values[TRACKING_PROTECTION] }?.let(::setTrackingProtection)
+    }
+
     fun setTrackingProtection(level: org.epicormick.browser.engine.TrackingProtection) {
         backing.put(TRACKING_PROTECTION, level.name)
         _settings.value = _settings.value.copy(trackingProtection = level)

@@ -9,6 +9,7 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -23,6 +24,11 @@ interface BookmarkStorage {
     /** The saved speed dial, or null if there is none or it cannot be read. */
     fun load(): BookmarkTree?
     fun save(tree: BookmarkTree)
+    /** Saves before returning. False if it could not be written. */
+    fun saveNow(tree: BookmarkTree): Boolean {
+        save(tree)
+        return true
+    }
 }
 
 /** One private file in app storage, written to a temporary file and renamed so a crash keeps the old one. */
@@ -39,16 +45,25 @@ class FileBookmarkStorage(
 
     override fun save(tree: BookmarkTree) {
         val text = tree.serialize() // on the caller's thread, so the background write sees a fixed snapshot
-        io.execute {
-            try {
-                val tmp = File(file.parentFile, file.name + ".tmp")
-                tmp.writeText(text)
-                if (!tmp.renameTo(file)) tmp.delete()
-            } catch (_: IOException) {
-                // The next change tries again.
-            }
-        }
+        io.execute { write(text) } // if it fails, the next change tries again
     }
+
+    override fun saveNow(tree: BookmarkTree): Boolean {
+        val text = tree.serialize()
+        // Through the same queue, so an older write cannot land after this one.
+        val task = FutureTask { write(text) }
+        io.execute(task)
+        return task.get()
+    }
+
+    private fun write(text: String): Boolean =
+        try {
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(text)
+            tmp.renameTo(file).also { if (!it) tmp.delete() }
+        } catch (_: IOException) {
+            false
+        }
 }
 
 /** Holds the speed dial for the UI and saves it shortly after every change. */
@@ -58,7 +73,10 @@ class BookmarkManager(
     private val saveDelayMs: Long = 500,
     private val newId: () -> String = { UUID.randomUUID().toString().replace("-", "") },
 ) {
-    private val _tree = MutableStateFlow(storage.load() ?: BookmarkTree.INITIAL)
+    private val loaded = storage.load()
+    /** False when there were no saved bookmarks, or they could not be read. */
+    val loadedFromDisk: Boolean = loaded != null
+    private val _tree = MutableStateFlow(loaded ?: BookmarkTree.INITIAL)
     val tree: StateFlow<BookmarkTree> = _tree.asStateFlow()
     private var saveJob: Job? = null
 
@@ -82,6 +100,18 @@ class BookmarkManager(
 
     /** Removes [id] and everything inside it. Ask the user first: there is no undo. */
     fun remove(id: String) = change { it.remove(id) }
+
+    /** Puts a synced tree in place and saves it before returning. False if it could not be saved. */
+    fun replace(tree: BookmarkTree): Boolean {
+        if (tree.serialize() != _tree.value.serialize()) _tree.value = tree
+        return saveNow()
+    }
+
+    /** Saves before returning. */
+    fun saveNow(): Boolean {
+        saveJob?.cancel()
+        return storage.saveNow(_tree.value)
+    }
 
     /** Saves immediately. Call when the app goes to the background. */
     fun flush() {
