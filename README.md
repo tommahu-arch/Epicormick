@@ -20,6 +20,9 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
   with your password. A forgotten password cannot be recovered.
 - **Ad blocking** with uBlock Origin (installed from addons.mozilla.org, not bundled).
 - **Tracking protection** (Firefox's Enhanced Tracking Protection: off, standard, strict) and a lock panel with the connection, what was blocked and the parsed certificate.
+- **Cover your tracks**: clear history, closed tabs, the download list, cookies and site data, cache and site
+  permissions; clear one site (the current page's, or any site found with the magnifier) now or whenever the app
+  closes; choose which cookies sites may keep.
 - **Search engines**: Google (default for normal tabs) and DuckDuckGo (default for private tabs). The icon in the address bar switches engine for the tab.
 - **Page tools** in the menu: find in page (also Ctrl+F), translate this page, save as PDF, print, full-page screenshot, user agent (per tab, or remembered for a site and its subdomains), "Search in new tab" for selected text, downloads.
 - **Start page** (bookmarks, the search engine's page or your own) and **passkeys** (partial: see the changelog).
@@ -47,6 +50,21 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.16
+
+- **Cover your tracks** (menu, classic tabs): clear browsing data for the last hour, 24 hours, 7 days or everything:
+  history, recently closed tabs, download list (files stay), cookies and site data, cached files, site permissions.
+  The range applies to what the app keeps; the engine clears cookies, cache and permissions for all time.
+- **One site's data**: in Cover your tracks and in the lock panel, clear a site's cookies, storage and cache, or
+  have them cleared whenever Epicormick closes (also at the next start if the app was swiped away). The magnifier
+  finds any site from your history, or takes one you type.
+- **Cookies** in Settings: keep cross-site cookies apart (default), block cross-site cookies, or block all cookies.
+  Part of the settings backup. The list of sites cleared on exit is not backed up yet.
+- **Text size** on web pages: follows Android's font size, or a size of its own in Settings. Pinch zoom works on
+  every page, also those that try to forbid it.
+- Copy address has a chain-link icon.
+- Not yet tried by hand: all of the above.
 
 ### 0.0.15
 
