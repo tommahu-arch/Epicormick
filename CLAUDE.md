@@ -77,6 +77,22 @@ Appears when a tab is selected. Top or bottom, set in Settings.
 - Long-press opens the menu; long-press then move starts a drag (today the drag starts from a grip)
 - Tree grows horizontally from the pill's side, with pan and zoom
 
+### Tab search inside pages (built 2026-12-10, branch `feature/page-search`, not yet tried on a device)
+
+Thomas chose (2026-12-10) to keep page text on disk so the search works for unloaded tabs.
+
+- The reader extension's content script (manifest 1.2) sends `document.body.innerText` (100,000 characters at most)
+  1.5 s after the page settles and when the page is hidden or left; never from private tabs (checked in the script
+  and in `GeckoBrowserTab.onPageText`). Only the top frame.
+- `PageTexts` (`:core-tree` `text`, unit tested): last page per tab, whitespace collapsed, phrase search ignoring
+  case, snippet with the match. `PageTextStore` keeps it in `files/page-texts.txt`, read and written off the main
+  thread; text of closed tabs is dropped as the tree changes (an undone close loses it until the page loads again).
+- Tree magnifier: title/address matches as before, then "Found in page" rows (title, snippet, match count) for
+  other tabs. Picking one selects the tab and opens Find in page with the words, without the keyboard; the find
+  runs again once the page has loaded.
+- Settings > Tab search > "Search inside pages" (on by default **(proposed)**); off deletes the file. Cover your
+  tracks' "Browsing history" also clears the kept text for the chosen range.
+
 ### Speed dial (bookmarks)
 
 Modelled on Vivaldi's Speed Dial: a grid of icons and folders, shown by default in every new tab.
@@ -324,6 +340,10 @@ Built beyond the original build order (all in `:app` unless noted):
 - Split view: `TabManager.split` (first/second tab, ratio, focus = `selectedId`), `BrowserPane` per pane with its
   own pill and address bar, `SplitLayout` with draggable separator (portrait: horizontal, landscape: vertical,
   follows device rotation). Rules unit tested (`TabManagerTest`). One back handler asks the focused pane.
+  Long-press the separator (2026-12-10, Thomas): menu with close split view, swap panes (`TabManager.swapSplit`,
+  sizes and focus stay), equal sizes. After a long press, dragging does not resize until the next touch. Swapping
+  shows no page views for one frame: GeckoView throws "Display already acquired" if a new view attaches a page
+  another view still holds. Not yet tried on a device.
 - Menu (⋮): find in page (also Ctrl+F, taken in `MainActivity.dispatchKeyEvent`), translate (GeckoView
   `SessionTranslation`, from/to dialog), save as PDF (`page-YYYYMMDD_HHmmss-domain.pdf`), print (PDF through
   Android's print dialog), screenshot (`captureFullPage`, `capture-YYYYMMDD_hhmmss-domain.png`), split view.

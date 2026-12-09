@@ -8,11 +8,11 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
 
 ## Features
 
-- **Tree tabs.** A tab opened from another becomes its child. Fold and unfold branches, drag to restructure, lock a tab or a branch, close a tab / a branch / all other branches, undo for every close, recently closed tabs. A magnifier at the top of the tree filters tabs by title or address.
+- **Tree tabs.** A tab opened from another becomes its child. Fold and unfold branches, drag to restructure, lock a tab or a branch, close a tab / a branch / all other branches, undo for every close, recently closed tabs. A magnifier at the top of the tree finds tabs by title, address or the text of their page, loaded or not.
 - **Islands.** A pill (tab count, new tab, private mode, home, menu) and an address bar with the search engine, uBlock Origin shield, site permissions eye, connection lock, reader view, bookmark, copy-address and share buttons. Tapping the address shows back, reload and forward under it.
 - **Reader view**: the article alone, with text size, theme (auto, light, sepia, dark) and font, using Mozilla's Readability.
 - **Site permissions**: location, camera, microphone, autoplay (blocked by default), protected content (DRM) and devices on your network, asked per site and remembered; the eye shows what a site may use (red while it uses the camera, microphone or location). No notifications.
-- **Split view.** Two panes, each with its own pill and address bar. Portrait: horizontal separator; landscape: vertical. Drag the separator, double-tap to reset.
+- **Split view.** Two panes, each with its own pill and address bar. Portrait: horizontal separator; landscape: vertical. Drag the separator, double-tap to reset, long-press for close, swap panes and equal sizes.
 - **Private tabs** behind a fingerprint or screen lock, kept apart from the normal tabs, with no history.
 - **Speed dial, bookmarks and history.**
 - **Sync and backup** (optional, off by default): bookmarks shared between devices, and each device's settings and
@@ -50,6 +50,17 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.17
+
+- **Search inside pages**: the magnifier in the tab tree also finds tabs by the text of their page, under
+  "Found in page", with the words around the match. Picking one opens the tab with Find in page on those words.
+  Works for tabs that are not loaded: the text of each open tab's page is kept on the device until the tab closes
+  (never for private tabs). Settings > Tab search turns it off and deletes the text; Cover your tracks' "Browsing
+  history" clears it too. Tabs become searchable once opened with this version.
+- **Split view**: long-press the separator for close split view, swap panes and equal sizes.
+- The reader view extension (now 1.2) also sends the page text for the search.
+- Not yet tried by hand: all of the above.
 
 ### 0.0.16
 
