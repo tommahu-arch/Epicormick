@@ -30,6 +30,19 @@ class SitePermissionsTest {
     }
 
     @Test
+    fun forgettingAllSitesKeepsTheDefaults() {
+        val p = SitePermissions.EMPTY
+            .setDefault(SitePermission.Autoplay, Setting.Allow)
+            .set(site, SitePermission.Camera, Setting.Allow)
+            .set("https://other.example", SitePermission.Location, Setting.Block)
+        val forgotten = p.forgetAllSites()
+        assertEquals(0, forgotten.size)
+        assertNull(forgotten.answer(site, SitePermission.Camera))
+        assertEquals(Setting.Allow, forgotten.default(SitePermission.Autoplay))
+        assertSame(forgotten, forgotten.forgetAllSites())
+    }
+
+    @Test
     fun defaults() {
         val p = SitePermissions.EMPTY
         assertEquals(Setting.Ask, p.effective(site, SitePermission.Location))

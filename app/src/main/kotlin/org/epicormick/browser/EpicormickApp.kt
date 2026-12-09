@@ -136,6 +136,25 @@ class EpicormickApp : Application() {
         ).also { it.watch() }
     }
 
+    /** "Cover your tracks": browsing data, one site's data, and the sites cleared when the app closes. */
+    val trackCleaner: TrackCleaner by lazy {
+        TrackCleaner(
+            engine = engine,
+            app = object : AppData {
+                override fun visitedUrls() = history.history.value.entries().map { it.url }
+                override fun historyCount(sinceMs: Long) = history.history.value.countSince(sinceMs)
+                override fun closedTabsCount(sinceMs: Long) = tabs.state.value.closed.count { it.closedAt >= sinceMs }
+                override fun clearHistory(sinceMs: Long) = if (sinceMs <= 0) history.clearAll() else history.clearSince(sinceMs)
+                override fun clearClosedTabs(sinceMs: Long) = tabs.clearClosedSince(sinceMs)
+                override fun clearDownloadList(sinceMs: Long) = downloader.clearFinishedSince(sinceMs)
+                override fun clearSitePermissions() = sitePermissions.forgetAllSites()
+                override fun clearIconCache() = favicons.clear()
+            },
+            file = File(filesDir, "clear-on-exit.txt"),
+            backing = PrefsBacking(getSharedPreferences("epicormick", MODE_PRIVATE)),
+        )
+    }
+
     val favicons: FaviconStore by lazy {
         FaviconStore(File(cacheDir, "favicons"), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
     }

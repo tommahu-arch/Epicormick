@@ -17,6 +17,26 @@ data class UserAgentSpec(val desktop: Boolean = true, val override: String? = nu
 /** How much of the web's tracking the engine blocks (Firefox's Enhanced Tracking Protection). */
 enum class TrackingProtection { Off, Standard, Strict }
 
+/** Which cookies sites may keep. Every choice keeps the cookies of the site in the address bar unless it is [None]. */
+enum class CookiePolicy {
+    /** Cross-site cookies are allowed but kept apart per site (Firefox's Total Cookie Protection). */
+    CrossSiteIsolated,
+    /** No cross-site cookies at all. Some sign-ins and embedded content can break. */
+    NoCrossSite,
+    /** No cookies at all. Most sign-ins break. */
+    None,
+}
+
+/** What [BrowserEngine.clearData] clears. */
+data class EngineData(
+    /** Cookies, site storage (local storage, IndexedDB...) and HTTP sign-ins: signs out of sites. */
+    val cookies: Boolean = false,
+    /** The network and image caches. */
+    val cache: Boolean = false,
+    /** What the engine itself remembers per site (storage access grants, exceptions). */
+    val permissions: Boolean = false,
+)
+
 /** What was blocked on a page, grouped the way Firefox groups it. */
 enum class BlockCategory(val label: String) {
     Ads("Ad trackers"),
@@ -224,6 +244,21 @@ interface BrowserEngine {
 
     /** Sets the tracking protection level for every tab. Open pages need a reload to feel it. */
     fun setTrackingProtection(level: TrackingProtection) {}
+
+    /** Which cookies sites may keep, in classic and private tabs. Open pages need a reload to feel it. */
+    fun setCookiePolicy(policy: CookiePolicy) {}
+
+    /** Clears [what] for every site and all time. [onDone] (true = cleared) is called on the main thread. */
+    fun clearData(what: EngineData, onDone: (Boolean) -> Unit) { onDone(true) }
+
+    /**
+     * Clears cookies, storage, sign-ins and cache of one site: everything under [baseDomain], and [host] itself.
+     * [onDone] (true = cleared) is called on the main thread.
+     */
+    fun clearSiteData(baseDomain: String, host: String, onDone: (Boolean) -> Unit) { onDone(true) }
+
+    /** Text size on web pages in percent, or null to follow Android's font size. */
+    fun setTextSize(percent: Int?) {}
 
     /** The engine's name, version and build stamp, for the About page. */
     val info: EngineInfo get() = EngineInfo("unknown", "", "")

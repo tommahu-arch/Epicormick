@@ -58,6 +58,12 @@ class SitePermissionStore(
         if (private) _privateRules.value = _privateRules.value.forget(site) else change { it.forget(site) }
     }
 
+    /** Forgets every site's answers, in classic and private tabs; the defaults stay. */
+    fun forgetAllSites() {
+        _privateRules.value = SitePermissions.EMPTY
+        change { it.forgetAllSites() }
+    }
+
     fun setDefault(permission: SitePermission, setting: Setting) = change { it.setDefault(permission, setting) }
 
     /** Puts [rules] in place of the present ones (a restore). */

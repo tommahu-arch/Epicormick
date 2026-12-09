@@ -49,6 +49,13 @@ class FaviconStore(private val dir: File, private val scope: CoroutineScope) {
         }
     }
 
+    /** Forgets every icon, on disk too: the cache lists the sites visited. */
+    fun clear() {
+        icons.clear()
+        tried.clear()
+        scope.launch(Dispatchers.IO) { dir.listFiles()?.forEach { it.delete() } }
+    }
+
     private fun decode(bytes: ByteArray): ImageBitmap? =
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
 

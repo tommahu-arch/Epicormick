@@ -29,7 +29,14 @@ data class AppSettings(
     val desktopSite: Boolean = true,
     /** Firefox's Enhanced Tracking Protection level. */
     val trackingProtection: org.epicormick.browser.engine.TrackingProtection = org.epicormick.browser.engine.TrackingProtection.Standard,
+    /** Text size on web pages, in percent, or null to follow Android's font size. */
+    val textSize: Int? = null,
+    /** Which cookies sites may keep. */
+    val cookiePolicy: org.epicormick.browser.engine.CookiePolicy = org.epicormick.browser.engine.CookiePolicy.CrossSiteIsolated,
 )
+
+/** The text sizes offered, in percent. */
+val TEXT_SIZES = listOf(80, 90, 100, 110, 120, 130, 150, 175, 200)
 
 /** Where settings are kept. The app uses SharedPreferences; tests use a map. */
 interface SettingsBacking {
@@ -66,7 +73,22 @@ class SettingsStore(
         desktopSite = backing.getBoolean(DESKTOP_SITE, defaultDesktopSite),
         trackingProtection = org.epicormick.browser.engine.TrackingProtection.entries
             .firstOrNull { it.name == backing.getString(TRACKING_PROTECTION) } ?: org.epicormick.browser.engine.TrackingProtection.Standard,
+        textSize = backing.getString(TEXT_SIZE)?.toIntOrNull()?.takeIf { it in TEXT_SIZES },
+        cookiePolicy = cookiePolicyOf(backing.getString(COOKIE_POLICY)) ?: org.epicormick.browser.engine.CookiePolicy.CrossSiteIsolated,
     )
+
+    private fun cookiePolicyOf(name: String?) = org.epicormick.browser.engine.CookiePolicy.entries.firstOrNull { it.name == name }
+
+    /** What "Cover your tracks" cleared last time: the dialog starts from it. Not backed up. */
+    fun clearChoice(): org.epicormick.browser.privacy.ClearChoice =
+        org.epicormick.browser.privacy.ClearChoice.parse(backing.getString(CLEAR_CHOICE))
+
+    fun setClearChoice(choice: org.epicormick.browser.privacy.ClearChoice) = backing.put(CLEAR_CHOICE, choice.serialize())
+
+    fun setCookiePolicy(policy: org.epicormick.browser.engine.CookiePolicy) {
+        backing.put(COOKIE_POLICY, policy.name)
+        _settings.value = _settings.value.copy(cookiePolicy = policy)
+    }
 
     /** The settings that make sense on another device (not the download folder), as text for the backup. */
     fun export(): Map<String, String> = with(_settings.value) {
@@ -79,6 +101,8 @@ class SettingsStore(
             PRIVATE_LOCK to requirePrivateLock.toString(),
             DESKTOP_SITE to desktopSite.toString(),
             TRACKING_PROTECTION to trackingProtection.name,
+            TEXT_SIZE to (textSize?.toString() ?: TEXT_SIZE_SYSTEM),
+            COOKIE_POLICY to cookiePolicy.name,
         )
     }
 
@@ -95,13 +119,26 @@ class SettingsStore(
         values[ASK_BEFORE_DOWNLOAD]?.toBooleanStrictOrNull()?.let(::setAskBeforeDownload)
         values[PRIVATE_LOCK]?.toBooleanStrictOrNull()?.takeIf { it || exact }?.let(::setRequirePrivateLock)
         if (sameType) values[DESKTOP_SITE]?.toBooleanStrictOrNull()?.let(::setDesktopSite)
+        // A size that suits a tablet's screen may not suit a phone's.
+        if (sameType) when (val size = values[TEXT_SIZE]) {
+            TEXT_SIZE_SYSTEM -> setTextSize(null)
+            else -> size?.toIntOrNull()?.takeIf { it in TEXT_SIZES }?.let(::setTextSize)
+        }
         org.epicormick.browser.engine.TrackingProtection.entries
             .firstOrNull { it.name == values[TRACKING_PROTECTION] }?.let(::setTrackingProtection)
+        cookiePolicyOf(values[COOKIE_POLICY])?.let(::setCookiePolicy)
     }
 
     fun setTrackingProtection(level: org.epicormick.browser.engine.TrackingProtection) {
         backing.put(TRACKING_PROTECTION, level.name)
         _settings.value = _settings.value.copy(trackingProtection = level)
+    }
+
+    /** null = follow Android's font size. */
+    fun setTextSize(percent: Int?) {
+        require(percent == null || percent in TEXT_SIZES)
+        backing.put(TEXT_SIZE, percent?.toString())
+        _settings.value = _settings.value.copy(textSize = percent)
     }
 
     fun setSearchEngine(engine: SearchEngine) {
@@ -147,6 +184,10 @@ class SettingsStore(
 
     private companion object {
         const val TRACKING_PROTECTION = "tracking_protection"
+        const val TEXT_SIZE = "text_size"
+        const val COOKIE_POLICY = "cookie_policy"
+        const val CLEAR_CHOICE = "clear_choice"
+        const val TEXT_SIZE_SYSTEM = "system"
         const val START_PAGE = "start_page"
         const val CUSTOM_START_PAGE = "custom_start_page"
         const val DESKTOP_SITE = "desktop_site"

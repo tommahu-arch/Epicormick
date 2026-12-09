@@ -424,6 +424,7 @@ private fun BrowserPane(
     }
     var translateOpen by remember { mutableStateOf(false) }
     var siteInfoOpen by remember { mutableStateOf(false) }
+    var coverTracksOpen by remember { mutableStateOf(false) }
     var findOpen by remember { mutableStateOf(false) }
     var findTick by remember { mutableStateOf(0) }
     val openFind: () -> Unit = { findOpen = true; findTick++ }
@@ -542,7 +543,15 @@ private fun BrowserPane(
         )
     }
 
-    if (siteInfoOpen) SiteInfoDialog(state, appSettings.trackingProtection) { siteInfoOpen = false }
+    if (siteInfoOpen) {
+        SiteInfoDialog(
+            state = state,
+            level = appSettings.trackingProtection,
+            // Private tabs' data goes when they close; the controls are for classic tabs.
+            siteData = if (isPrivate) null else { { SiteDataControls(state.url, onReload = tab::reload) } },
+        ) { siteInfoOpen = false }
+    }
+    if (coverTracksOpen) CoverTracksDialog(state.url, settingsStore, onReload = tab::reload) { coverTracksOpen = false }
     val permissionSite = org.epicormick.browser.permissions.SitePermissions.siteOf(state.url)
     val eye = permissionSite?.let {
         // Named so the state is read here: the eye changes with them.
@@ -706,6 +715,7 @@ private fun BrowserPane(
                 userAgentLabel = UserAgents.label(UserAgents.choiceFor(state.userAgent, siteRules.choiceFor(state.url))),
                 onUserAgent = { userAgentOpen = true },
                 onSitePermissions = { permissionManagerOpen = true },
+                onCoverTracks = { coverTracksOpen = true },
                 onDownloads = { downloadsOpen = true; aboutOpen = false; historyOpen = false; treeOpen = false },
                 onExit = onExit,
                 engineOutdated = engineOutdated,
@@ -981,6 +991,7 @@ private fun Pill(
     userAgentLabel: String,
     onUserAgent: () -> Unit,
     onSitePermissions: () -> Unit,
+    onCoverTracks: () -> Unit,
     onDownloads: () -> Unit,
     onExit: () -> Unit,
     engineOutdated: Boolean,
@@ -1063,6 +1074,13 @@ private fun Pill(
                     leadingIcon = { HistoryIcon() },
                     onClick = { menuOpen = false; onHistory() },
                 )
+                if (!isPrivate) {
+                    DropdownMenuItem(
+                        text = { Text("Cover your tracks\u2026") },
+                        leadingIcon = { FootprintsIcon() },
+                        onClick = { menuOpen = false; onCoverTracks() },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Find in page") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -1300,7 +1318,7 @@ private fun AddressBar(
             }
             if (!compact) IconButton(onClick = onCopyUrl, enabled = canBookmark) {
                 // The drawn glyph takes its colour from the button, which greys it out when disabled.
-                CopyIcon(modifier = Modifier.semantics { contentDescription = "Copy address" })
+                LinkIcon(modifier = Modifier.semantics { contentDescription = "Copy address" })
             }
             if (!compact) IconButton(onClick = onShare, enabled = canBookmark) {
                 ShareGlyph(
@@ -1364,7 +1382,7 @@ private fun AddressActions(
                     modifier = Modifier.size(24.dp).semantics { contentDescription = "Bookmark" },
                 )
             }
-            IconButton(onClick = onCopyUrl) { CopyIcon(modifier = Modifier.semantics { contentDescription = "Copy address" }) }
+            IconButton(onClick = onCopyUrl) { LinkIcon(modifier = Modifier.semantics { contentDescription = "Copy address" }) }
             IconButton(onClick = onShare) {
                 ShareGlyph(color = LocalContentColor.current, modifier = Modifier.size(24.dp).semantics { contentDescription = "Share" })
             }

@@ -18,6 +18,16 @@ class DownloadLogTest {
 
     private fun ids(log: DownloadLog) = log.records.map { it.id }
 
+    @Test fun `clearing since a time keeps older and running downloads`() {
+        val log = DownloadLog.EMPTY
+            .add(rec("old", DownloadStatus.Done, at = 100))
+            .add(rec("new", DownloadStatus.Done, at = 300))
+            .add(rec("failed", DownloadStatus.Failed, at = 200))
+            .add(rec("running", at = 400))
+        assertEquals(listOf("running", "old"), ids(log.clearFinishedSince(200)))
+        assertEquals(listOf("running"), ids(log.clearFinishedSince(0)))
+    }
+
     @Test fun `newest first`() {
         val log = DownloadLog.EMPTY.add(rec("a")).add(rec("b"))
         assertEquals(listOf("b", "a"), ids(log))

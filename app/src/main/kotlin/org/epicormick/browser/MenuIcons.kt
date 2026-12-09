@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 
 // The icon set has no symbols for these menu entries, so they are drawn here, in the current content colour,
@@ -339,5 +340,39 @@ fun ReaderIcon(modifier: Modifier = Modifier) {
         }
         drawPath(left, color, style = stroke)
         drawPath(right, color, style = stroke)
+    }
+}
+
+/** Two chain links: copy the page's address (two stacked pages, [CopyIcon], are for duplicating a tab). */
+@Composable
+fun LinkIcon(modifier: Modifier = Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.size(MenuIconSize)) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(1.8.dp.toPx())
+        val linkHeight = h * 0.3f
+        rotate(-45f, center) {
+            drawRoundRect(color, Offset(w * 0.06f, (h - linkHeight) / 2), Size(w * 0.5f, linkHeight), CornerRadius(linkHeight / 2), stroke)
+            drawRoundRect(color, Offset(w * 0.44f, (h - linkHeight) / 2), Size(w * 0.5f, linkHeight), CornerRadius(linkHeight / 2), stroke)
+        }
+    }
+}
+
+/** Two footprints, one ahead of the other: "Cover your tracks". */
+@Composable
+fun FootprintsIcon(modifier: Modifier = Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.size(MenuIconSize)) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(1.6.dp.toPx())
+        // Each print: a sole (outlined oval) and a filled heel below it.
+        fun print(x: Float, y: Float) {
+            drawOval(color, Offset(w * x, h * y), Size(w * 0.26f, h * 0.34f), style = stroke)
+            drawOval(color, Offset(w * (x + 0.04f), h * (y + 0.4f)), Size(w * 0.18f, h * 0.16f))
+        }
+        print(0.12f, 0.3f)
+        print(0.58f, 0.06f)
     }
 }

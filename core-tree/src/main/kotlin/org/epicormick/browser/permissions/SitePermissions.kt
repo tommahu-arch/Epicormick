@@ -79,6 +79,9 @@ class SitePermissions private constructor(
     /** Forgets every answer of [site]. */
     fun forget(site: String): SitePermissions = if (site in bySite) SitePermissions(bySite - site, defaults) else this
 
+    /** Forgets every site's own answers; the defaults stay. */
+    fun forgetAllSites(): SitePermissions = if (bySite.isEmpty()) this else SitePermissions(emptyMap(), defaults)
+
     fun setDefault(permission: SitePermission, setting: Setting): SitePermissions {
         require(setting in permission.defaultChoices) { "${permission.label} cannot default to ${setting.label}" }
         if (default(permission) == setting) return this
