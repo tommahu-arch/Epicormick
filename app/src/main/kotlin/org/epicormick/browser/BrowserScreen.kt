@@ -731,6 +731,10 @@ private fun BrowserPane(
             if (findOpen) {
                 FindBar(tab, findTick, onClose = { findOpen = false }, modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
             }
+            // Dialogs and pickers the page asks for (alert, <select>, dates, files, sign-in...).
+            if (!isSettings) {
+                PagePrompts(tab, site = remember(state.url) { android.net.Uri.parse(state.url).host.orEmpty().removePrefix("www.") })
+            }
             linkPress?.let { press ->
                 LinkMenu(
                     press = press,

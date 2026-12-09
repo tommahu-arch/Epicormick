@@ -118,6 +118,8 @@ internal class GeckoTab(
     override var onDownload: ((DownloadRequest) -> Unit)? = null
     override var onSearchSelection: ((String) -> Unit)? = null
     override var onLoadRequest: ((String) -> Boolean)? = null
+    private val prompts = GeckoPrompts()
+    override val prompt: StateFlow<PagePrompt?> = prompts.current
     private val _pull = MutableStateFlow(0f)
     override val pull: StateFlow<Float> = _pull.asStateFlow()
     override var onPullReleased: ((Float) -> Unit)? = null
@@ -193,6 +195,7 @@ internal class GeckoTab(
                 hasUserGesture: Boolean,
             ) {
                 committedUrl = url.orEmpty()
+                prompts.pageChanged()
                 _state.update { it.copy(url = committedUrl) }
                 // Reached by a link (not through load): switch to the site's remembered user agent and reload.
                 ruleFor(committedUrl)?.let { spec ->
@@ -224,6 +227,7 @@ internal class GeckoTab(
                 return null
             }
         }
+        session.promptDelegate = prompts
         session.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onCloseRequest(session: GeckoSession) {
                 onCloseRequested?.invoke()
@@ -361,6 +365,7 @@ internal class GeckoTab(
     }
 
     override fun close() {
+        prompts.dismissAll()
         attachedView?.releaseSession()
         attachedView = null
         blocker.detach(this)

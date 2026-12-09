@@ -107,6 +107,9 @@ interface BrowserTab {
         get() = null
         set(_) {}
 
+    /** What the page is asking the user now (a dialog or a picker), or null. Show it while the tab is on screen. */
+    val prompt: StateFlow<PagePrompt?> get() = NO_PROMPT
+
     /** How far the user is pulling the page down from its top, in pixels (0: no pull). For pull to refresh. */
     val pull: StateFlow<Float> get() = NO_PULL
 
@@ -165,6 +168,7 @@ interface BrowserTab {
 }
 
 private val NO_PULL: StateFlow<Float> = kotlinx.coroutines.flow.MutableStateFlow(0f)
+private val NO_PROMPT: StateFlow<PagePrompt?> = kotlinx.coroutines.flow.MutableStateFlow(null)
 
 /** Creates tabs. The Gecko implementation lives in [GeckoBrowserEngine]. */
 interface BrowserEngine {
