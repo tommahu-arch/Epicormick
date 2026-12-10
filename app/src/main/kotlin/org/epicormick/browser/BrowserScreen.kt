@@ -911,6 +911,22 @@ private fun BrowserPane(
                             android.widget.Toast.makeText(appContext, "Downloading\u2026 see Downloads in the menu", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     },
+                    onOpenMedia = { src -> manager.newChild(uri = src) },
+                    onSaveMedia = { src ->
+                        if (downloader.saveLink(src, isPrivate, state.url.takeIf { it.startsWith("http") }) != null) {
+                            android.widget.Toast.makeText(appContext, "Downloading\u2026 see Downloads in the menu", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onCopyImage = { src ->
+                        fetchSharedImage(appContext, downloader, src, isPrivate, state.url.takeIf { it.startsWith("http") }) { uri, _ ->
+                            copyImage(appContext, uri)
+                        }
+                    },
+                    onShareImage = { src ->
+                        fetchSharedImage(appContext, downloader, src, isPrivate, state.url.takeIf { it.startsWith("http") }) { uri, type ->
+                            shareImage(appContext, uri, type)
+                        }
+                    },
                     onDismiss = { linkPress = null },
                 )
             }
@@ -1014,36 +1030,74 @@ private fun LinkMenu(
     onOpenInSplit: () -> Unit,
     onBookmark: () -> Unit,
     onDownload: () -> Unit,
+    onOpenMedia: (String) -> Unit,
+    onSaveMedia: (String) -> Unit,
+    onCopyImage: (String) -> Unit,
+    onShareImage: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val offset = with(density) { DpOffset(press.x.toDp(), press.y.toDp()) }
+    val media = press.media
+    val isLink = press.url.isNotEmpty()
+    // The same drawn icons as the tab tree's and the page's menus; they take the item's colour (greyed when off).
+    @Composable fun shareIcon() = ShareGlyph(color = LocalContentColor.current, modifier = Modifier.size(24.dp))
     DropdownMenu(expanded = true, onDismissRequest = onDismiss, offset = offset) {
-        DropdownMenuItem(
-            text = { Text("Open link in new tab") },
-            onClick = { onOpenInNewTab(); onDismiss() },
-        )
-        DropdownMenuItem(
-            text = { Text("Open link in new background tab") },
-            onClick = { onOpenInBackgroundTab(); onDismiss() },
-        )
-        DropdownMenuItem(
-            text = { Text("Open link in split view") },
-            onClick = { onOpenInSplit(); onDismiss() },
-        )
-        DropdownMenuItem(
-            text = { Text("Copy link address") },
-            onClick = { copyToClipboard(context, "link", press.url); onDismiss() },
-        )
-        DropdownMenuItem(
-            text = { Text("Copy link text") },
-            enabled = press.text.isNotBlank(),
-            onClick = { copyToClipboard(context, "link text", press.text.trim()); onDismiss() },
-        )
-        DropdownMenuItem(text = { Text("Download link") }, onClick = { onDownload(); onDismiss() })
-        DropdownMenuItem(text = { Text("Bookmark link") }, onClick = { onBookmark(); onDismiss() })
-        DropdownMenuItem(text = { Text("Share link") }, onClick = { shareText(context, press.url); onDismiss() })
+        // A picture, video or sound first (a linked picture is mostly pressed for the picture), then the link.
+        if (media != null) {
+            val noun = when (media.kind) {
+                org.epicormick.browser.engine.MediaKind.Image -> "image"
+                org.epicormick.browser.engine.MediaKind.Video -> "video"
+                org.epicormick.browser.engine.MediaKind.Audio -> "audio"
+            }
+            val web = media.src.startsWith("http://", true) || media.src.startsWith("https://", true)
+            val isImage = media.kind == org.epicormick.browser.engine.MediaKind.Image
+            val usable = web || (isImage && media.src.startsWith("data:", true))
+            DropdownMenuItem(text = { Text("Open $noun in new tab") }, leadingIcon = { NewChildIcon() }, enabled = usable, onClick = { onOpenMedia(media.src); onDismiss() })
+            // Only a web address can be fetched as a download (data: and blob: pictures belong to the page).
+            DropdownMenuItem(text = { Text("Save $noun") }, leadingIcon = { DownloadIcon() }, enabled = web, onClick = { onSaveMedia(media.src); onDismiss() })
+            if (isImage) {
+                DropdownMenuItem(text = { Text("Copy image") }, leadingIcon = { CopyIcon() }, enabled = usable, onClick = { onCopyImage(media.src); onDismiss() })
+            }
+            DropdownMenuItem(
+                text = { Text("Copy $noun address") }, leadingIcon = { LinkIcon() },
+                enabled = web,
+                onClick = { copyToClipboard(context, "$noun address", media.src); onDismiss() },
+            )
+            if (isImage) {
+                DropdownMenuItem(text = { Text("Share image") }, leadingIcon = { shareIcon() }, enabled = usable, onClick = { onShareImage(media.src); onDismiss() })
+            } else {
+                DropdownMenuItem(text = { Text("Share $noun address") }, leadingIcon = { shareIcon() }, enabled = web, onClick = { shareText(context, media.src); onDismiss() })
+            }
+            if (isLink) androidx.compose.material3.HorizontalDivider()
+        }
+        if (isLink) {
+            DropdownMenuItem(
+                text = { Text("Open link in new tab") }, leadingIcon = { NewChildIcon() },
+                onClick = { onOpenInNewTab(); onDismiss() },
+            )
+            DropdownMenuItem(
+                text = { Text("Open link in new background tab") }, leadingIcon = { NewChildIcon() },
+                onClick = { onOpenInBackgroundTab(); onDismiss() },
+            )
+            DropdownMenuItem(
+                text = { Text("Open link in split view") }, leadingIcon = { SplitIcon() },
+                onClick = { onOpenInSplit(); onDismiss() },
+            )
+            DropdownMenuItem(
+                text = { Text("Copy link address") }, leadingIcon = { LinkIcon() },
+                onClick = { copyToClipboard(context, "link", press.url); onDismiss() },
+            )
+            DropdownMenuItem(
+                text = { Text("Copy link text") }, leadingIcon = { CopyIcon() },
+                enabled = press.text.isNotBlank(),
+                onClick = { copyToClipboard(context, "link text", press.text.trim()); onDismiss() },
+            )
+            DropdownMenuItem(text = { Text("Download link") }, leadingIcon = { DownloadIcon() }, onClick = { onDownload(); onDismiss() })
+            DropdownMenuItem(text = { Text("Bookmark link") }, leadingIcon = { StarGlyph(filled = false, color = LocalContentColor.current, modifier = Modifier.size(24.dp)) }, onClick = { onBookmark(); onDismiss() })
+            DropdownMenuItem(text = { Text("Share link") }, leadingIcon = { shareIcon() }, onClick = { shareText(context, press.url); onDismiss() })
+        }
     }
 }
 

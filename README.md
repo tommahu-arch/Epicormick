@@ -66,7 +66,9 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
   the address bar. Tabs showing the speed dial are now called "Bookmarks" in the tree.
 - **Share to Epicormick**: links shared from other apps open in a new tab (the first link in shared text, else a
   search with the default engine).
-- Tried on the tablet: the icons, the Home fix and sharing. Not yet tried by hand: the backdrop tree's picture and "none"
+- **Long-press on pictures, videos and sounds**: open in a new tab, save, copy the picture itself, copy the
+  address, share (the picture itself, or the address). Every item of that menu, links included, has an icon.
+- Tried on the tablet: the icons, the Home fix, sharing and the long-press menu. Not yet tried by hand: the backdrop tree's picture and "none"
   choices, most of the colour settings.
 
 ### 0.0.19
