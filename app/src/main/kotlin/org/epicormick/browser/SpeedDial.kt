@@ -26,6 +26,10 @@ import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,6 +108,7 @@ fun SpeedDial(
     var renaming by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<String?>(null) }
     var moving by remember { mutableStateOf<String?>(null) }
+    var iconFor by remember { mutableStateOf<String?>(null) } // a ribbon folder whose icon is being chosen
     var newFolderIn by remember { mutableStateOf<String?>(null) } // "" = on the ribbon
     val newFolderTop = "\u0000ribbon"
 
@@ -165,6 +170,10 @@ fun SpeedDial(
                 if (!moved) menuFor = id
             },
             onCancel = { dragId = null },
+            onMenu = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                menuFor = id
+            },
         )
 
     /** Lifts the dragged entry and keeps it under the finger while the list re-lays out around it. */
@@ -205,14 +214,17 @@ fun SpeedDial(
         LazyRow(
             state = ribbonState,
             userScrollEnabled = dragId == null,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
         ) {
             items(tree.ribbon(), key = { it.id }) { f ->
                 Box(modifier = lift(f.id, onRibbon = true)) {
-                    RibbonChip(
+                    RibbonTab(
                         label = f.title,
+                        icon = f.icon,
                         selected = f.id == ribbonId,
+                        // The Bookmarks folder stays first: its long press only opens the menu.
                         gestures = gestures(f.id, onTap = { folderId = f.id }, onRibbon = true, canDrag = f.id != ROOT_ID),
                     )
                     ItemMenu(
@@ -221,6 +233,8 @@ fun SpeedDial(
                         onRename = { renaming = f.id },
                         onMove = { moving = f.id },
                         onRemove = { removing = f.id },
+                        onIcon = { iconFor = f.id },
+                        fixed = f.id == ROOT_ID,
                     )
                 }
             }
@@ -247,7 +261,7 @@ fun SpeedDial(
                         is Item.Folder -> Tile(
                             label = child.title,
                             gestures = gestures(child.id, onTap = { folderId = child.id }, onRibbon = false),
-                        ) { FolderGlyph(Modifier.size(32.dp)) }
+                        ) { FolderIconView(child.icon, MaterialTheme.colorScheme.primary, Modifier.size(32.dp)) }
                         is Item.Bookmark -> {
                             LaunchedEffect(child.url) { favicons.request(child.url) }
                             Tile(
@@ -321,6 +335,19 @@ fun SpeedDial(
                     moving = null
                 },
                 onDismiss = { moving = null },
+            )
+        }
+    }
+    iconFor?.let { id ->
+        val item = tree[id] as? Item.Folder
+        if (item == null) {
+            iconFor = null
+        } else {
+            FolderIconDialog(
+                folderTitle = item.title,
+                current = item.icon,
+                onPick = { key -> manager.setIcon(id, key); iconFor = null },
+                onDismiss = { iconFor = null },
             )
         }
     }
@@ -432,11 +459,18 @@ private fun ItemMenu(
     onMove: () -> Unit,
     onRemove: () -> Unit,
     renameLabel: String = "Rename",
+    /** Ribbon folders: choose their icon. */
+    onIcon: (() -> Unit)? = null,
+    /** The Bookmarks folder: it cannot be renamed, moved or removed. */
+    fixed: Boolean = false,
 ) {
     DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
-        DropdownMenuItem(text = { Text(renameLabel) }, onClick = { onDismiss(); onRename() })
-        DropdownMenuItem(text = { Text("Move…") }, onClick = { onDismiss(); onMove() })
-        DropdownMenuItem(text = { Text("Remove") }, onClick = { onDismiss(); onRemove() })
+        if (onIcon != null) DropdownMenuItem(text = { Text("Change icon…") }, onClick = { onDismiss(); onIcon() })
+        if (!fixed) {
+            DropdownMenuItem(text = { Text(renameLabel) }, onClick = { onDismiss(); onRename() })
+            DropdownMenuItem(text = { Text("Move…") }, onClick = { onDismiss(); onMove() })
+            DropdownMenuItem(text = { Text("Remove") }, onClick = { onDismiss(); onRemove() })
+        }
     }
 }
 
@@ -481,28 +515,60 @@ private fun BookmarkDialog(bookmark: Item.Bookmark, onDismiss: () -> Unit, onCon
     )
 }
 
+/**
+ * A top-level folder on the ribbon: its icon and title, no background. The open one takes the accent colour,
+ * with a line of that colour under it.
+ */
 @Composable
-private fun RibbonChip(label: String, selected: Boolean, gestures: Modifier) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.clip(RoundedCornerShape(20.dp)).then(gestures),
+private fun RibbonTab(label: String, icon: String?, selected: Boolean, gestures: Modifier) {
+    val accent = MaterialTheme.colorScheme.primary
+    val color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .then(gestures)
+            .padding(start = 10.dp, end = 10.dp, top = 6.dp)
+            .width(IntrinsicSize.Max),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-            FolderGlyph(Modifier.size(20.dp))
-            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FolderIconView(icon, color, Modifier.size(22.dp))
+            Text(
+                label,
+                color = color,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
+        Box(
+            Modifier
+                .padding(top = 6.dp)
+                .fillMaxWidth()
+                .height(3.dp)
+                .background(if (selected) accent else Color.Transparent, RoundedCornerShape(1.5.dp)),
+        )
     }
 }
 
 @Composable
 private fun AddChip(onClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick),
-    ) {
-        Icon(Icons.Default.Add, contentDescription = "New ribbon folder", modifier = Modifier.padding(8.dp).size(24.dp))
+    IconButton(onClick = onClick) {
+        Icon(Icons.Default.Add, contentDescription = "New ribbon folder", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * A folder's own icon ([key]: an icon pack's or an imported picture, shown in its own colours), or the plain
+ * folder drawn in [tint] when it has none or the picture is not on this device.
+ */
+@Composable
+internal fun FolderIconView(key: String?, tint: Color, modifier: Modifier = Modifier) {
+    val picture = LocalFolderIcons.current?.iconFor(key)
+    if (picture != null) {
+        Image(bitmap = picture, contentDescription = null, modifier = modifier)
+    } else {
+        FolderGlyph(modifier, tint)
     }
 }
 
@@ -535,7 +601,7 @@ private fun Tile(label: String, gestures: Modifier, content: @Composable () -> U
 /**
  * Tap, or long-press: [onLongPress] fires when the press is recognised; then moving the finger reports
  * [onDragBy] and lifting it [onRelease] (moved = whether it moved at all). With [canDrag] false a long
- * press does nothing.
+ * press opens the menu ([onMenu]) at once.
  */
 private fun Modifier.dialGestures(
     key: Any,
@@ -545,6 +611,7 @@ private fun Modifier.dialGestures(
     onDragBy: (Offset) -> Unit,
     onRelease: (moved: Boolean) -> Unit,
     onCancel: () -> Unit,
+    onMenu: () -> Unit,
 ): Modifier = pointerInput(key, canDrag) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
@@ -555,7 +622,7 @@ private fun Modifier.dialGestures(
             if (c != null && !c.pressed && !c.isConsumed) onTap()
             return@awaitEachGesture
         }
-        if (!canDrag) return@awaitEachGesture
+        if (!canDrag) { onMenu(); return@awaitEachGesture }
         onLongPress()
         // Read the events ourselves: drag() gives up when the finger lifts before moving, and that case
         // (long press, then release) is the menu.
@@ -594,8 +661,7 @@ private fun Favicon(favicons: FaviconStore, bookmark: Item.Bookmark) {
 
 /** The generic folder icon, drawn here so no icon library is needed. */
 @Composable
-private fun FolderGlyph(modifier: Modifier = Modifier) {
-    val color = MaterialTheme.colorScheme.primary
+private fun FolderGlyph(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height

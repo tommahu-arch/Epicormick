@@ -169,6 +169,11 @@ class EpicormickApp : Application() {
         )
     }
 
+    /** Bookmark folder icons: imported pictures and icon pack icons. */
+    val folderIcons: FolderIcons by lazy {
+        FolderIcons(this, File(filesDir, "folder-icons"), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+    }
+
     val favicons: FaviconStore by lazy {
         FaviconStore(File(cacheDir, "favicons"), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
     }

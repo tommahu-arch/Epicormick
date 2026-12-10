@@ -14,7 +14,7 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
 - **Site permissions**: location, camera, microphone, autoplay (blocked by default), protected content (DRM) and devices on your network, asked per site and remembered; the eye shows what a site may use (red while it uses the camera, microphone or location). No notifications.
 - **Split view.** Two panes, each with its own pill and address bar. Portrait: horizontal separator; landscape: vertical. Drag the separator, double-tap to reset, long-press for close, swap panes and equal sizes.
 - **Private tabs** behind a fingerprint or screen lock, kept apart from the normal tabs, with no history.
-- **Speed dial, bookmarks and history.**
+- **Speed dial, bookmarks and history.** Top-level folders show as titles with icons: the plain folder, a PNG or SVG picture, or an icon from an installed icon pack.
 - **Sync and backup** (optional, off by default): bookmarks shared between devices, and each device's settings and
   user agents backed up with restore points, through Google Drive, pCloud or a folder on the device. Encrypted on the device
   with your password. A forgotten password cannot be recovered.
@@ -50,6 +50,16 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.18
+
+- **Bookmark ribbon**: top-level folders are titles with icons instead of pills; the open one takes the accent
+  colour, with a line under it.
+- **Folder icons**: long-press a ribbon folder (the Bookmarks folder too) > Change icon: the plain folder, a PNG or
+  SVG picture (up to 1 MB), or an icon from an installed icon pack (Nova/ADW format), with a search. The choice
+  syncs; icon pack icons show on devices with the same pack, imported pictures only on the device they were
+  imported on. SVG pictures are drawn with AndroidSVG 1.4 (Apache-2.0).
+- Not yet tried by hand: all of the above.
 
 ### 0.0.17
 

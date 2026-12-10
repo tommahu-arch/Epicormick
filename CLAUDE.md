@@ -99,6 +99,15 @@ Modelled on Vivaldi's Speed Dial: a grid of icons and folders, shown by default 
 
 **(proposed)** Drag to arrange; import/export as an HTML bookmarks file.
 
+Ribbon (Thomas, 2026-12-10; built on `feature/folder-icons`, not yet tried on a device): top-level folders are
+titles with icons, no pill; the open one takes the accent colour with a line of that colour under it. Long-press >
+"Change icon…" (also on the Bookmarks folder, whose menu has only that): plain folder, a PNG or SVG file
+(AndroidSVG 1.4, Apache-2.0; 1 MB at most; stored in `files/folder-icons/<sha256>.png|svg`), or an icon of an
+installed icon pack (apps with `org.adw.launcher.THEMES` or `com.novalauncher.THEME`, declared in `<queries>`;
+icons listed from the pack's `drawable.xml`, else `appfilter.xml`). The key (`FolderIcon`, `:core-tree`) syncs, the
+picture does not (Thomas): pack icons show where the same pack is installed, imported pictures only on their
+device; elsewhere the plain folder. Custom icons keep their own colours (only the plain folder takes the accent).
+
 ### Ad blocking
 
 uBlock Origin, enabled or disabled from the contextual menu.
