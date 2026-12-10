@@ -108,6 +108,14 @@ icons listed from the pack's `drawable.xml`, else `appfilter.xml`). The key (`Fo
 picture does not (Thomas): pack icons show where the same pack is installed, imported pictures only on their
 device; elsewhere the plain folder. Custom icons keep their own colours (only the plain folder takes the accent).
 
+Backdrop (Thomas, 2026-12-10; released in 0.0.19, Thomas confirmed it works on the tablet): behind the speed dial, the icon's
+tree (same coordinates as `art/make_icon.py`, no outline, layer alpha 0.09 on dark, 0.2 on light), feet at the
+bottom. Long-press on empty grid space: tree, a PNG or SVG picture (5 MB at most, cropped to fill, 55 % scrim of
+the background colour; only the one in use is kept in `files/backdrop/`), or none. Saved on the device only, not
+synced or backed up **(proposed)**.
+Never put `detectTapGestures` on a parent of the speed dial entries: it consumes the touches and the entries stop
+reacting to taps (happened 2026-12-10). The grid watches with `awaitLongPressOrCancellation` and consumes nothing.
+
 ### Ad blocking
 
 uBlock Origin, enabled or disabled from the contextual menu.
