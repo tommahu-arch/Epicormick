@@ -99,7 +99,7 @@ Modelled on Vivaldi's Speed Dial: a grid of icons and folders, shown by default 
 
 **(proposed)** Drag to arrange; import/export as an HTML bookmarks file.
 
-Ribbon (Thomas, 2026-12-10; built on `feature/folder-icons`, not yet tried on a device): top-level folders are
+Ribbon (Thomas, 2026-12-10; released in 0.0.18, not yet tried by hand): top-level folders are
 titles with icons, no pill; the open one takes the accent colour with a line of that colour under it. Long-press >
 "Change icon…" (also on the Bookmarks folder, whose menu has only that): plain folder, a PNG or SVG file
 (AndroidSVG 1.4, Apache-2.0; 1 MB at most; stored in `files/folder-icons/<sha256>.png|svg`), or an icon of an
@@ -485,6 +485,9 @@ cookie counts or data sizes.
 **v0.0.17 published (2026-12-10)**, on Thomas's go-ahead, before any hand test: tab search inside pages (page text
 kept on disk per open tab, reader extension 1.2), split view separator menu (close, swap panes, equal sizes).
 Thomas confirmed on the tablet (2026-12-10): everything in it works.
+
+**v0.0.18 published (2026-12-10)**, on Thomas's go-ahead, before any hand test: bookmark ribbon as titles with icons
+(accent colour and underline for the open folder), folder icons from PNG/SVG files and installed icon packs.
 
 ## To confirm
 
