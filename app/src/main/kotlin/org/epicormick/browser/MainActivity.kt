@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
         }
         app.engine.setAndroidPermissionRequester(permissionRequester)
         if (savedInstanceState == null) openLink(intent)
-        setContent { CompositionLocalProvider(LocalSitePermissions provides app.sitePermissions, LocalTrackCleaner provides app.trackCleaner, LocalPageTexts provides app.pageTexts) { BrowserScreen(
+        setContent { CompositionLocalProvider(LocalSitePermissions provides app.sitePermissions, LocalTrackCleaner provides app.trackCleaner, LocalPageTexts provides app.pageTexts, LocalFolderIcons provides app.folderIcons) { BrowserScreen(
                 spaces, (application as EpicormickApp).privateLock, bookmarks, history, favicons, adBlock,
                 (application as EpicormickApp).settings, (application as EpicormickApp).downloader,
                 (application as EpicormickApp).siteAgents, (application as EpicormickApp).engine.info,

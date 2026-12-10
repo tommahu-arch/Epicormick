@@ -13,6 +13,8 @@ junit = "4.13.2"
 playServicesAuth = "22.0.0"
 # Argon2id for sync. MIT-style licence. Checked on Maven Central 2026-12-08
 bouncycastle = "1.87"
+# SVG folder icons. Apache-2.0. Latest release on Maven Central (2019), checked 2026-12-10
+androidsvg = "1.4"
 
 [libraries]
 geckoview = { module = "org.mozilla.geckoview:geckoview-arm64-v8a", version.ref = "geckoview" }
@@ -28,6 +30,7 @@ coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-androi
 junit = { module = "junit:junit", version.ref = "junit" }
 play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 bouncycastle = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+androidsvg = { module = "com.caverock:androidsvg-aar", version.ref = "androidsvg" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
