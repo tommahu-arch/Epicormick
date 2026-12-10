@@ -4,6 +4,16 @@
 
 package org.epicormick.browser
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.Canvas
@@ -193,7 +203,11 @@ fun SpeedDial(
         }
     }
 
-    Column(modifier = modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp)) {
+    // Long-press on the backdrop (not on an entry): where its menu opens, in the grid's coordinates.
+    var backdropMenuAt by remember { mutableStateOf<Offset?>(null) }
+    Box(modifier) {
+    DialBackdropView(MaterialTheme.colorScheme.background, Modifier.matchParentSize())
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         SearchRow(query, onQuery)
         if (query != null && query.isNotBlank()) {
             SearchResults(
@@ -242,13 +256,30 @@ fun SpeedDial(
         }
 
         val children = tree.children(folder.id)
+        Box(Modifier.fillMaxWidth().weight(1f)) {
         LazyVerticalGrid(
             state = gridState,
             userScrollEnabled = dragId == null,
             columns = GridCells.Adaptive(88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                // Only watches: consuming anything here would take the taps away from the entries.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val press = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                    val at = press.position
+                    // Entries have their own menu: only empty space opens the backdrop's.
+                    val onEntry = gridState.layoutInfo.visibleItemsInfo.any { item ->
+                        at.x >= item.offset.x && at.x < item.offset.x + item.size.width &&
+                            at.y >= item.offset.y && at.y < item.offset.y + item.size.height
+                    }
+                    if (!onEntry) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        backdropMenuAt = at
+                    }
+                }
+            },
         ) {
             folder.parentId?.let { up ->
                 item(key = "..") {
@@ -286,6 +317,9 @@ fun SpeedDial(
                 }
             }
         }
+        backdropMenuAt?.let { at -> BackdropMenu(at) { backdropMenuAt = null } }
+        }
+    }
     }
 
     newFolderIn?.let { parent ->
@@ -669,5 +703,43 @@ private fun FolderGlyph(modifier: Modifier = Modifier, color: Color = MaterialTh
         drawRoundRect(color, Offset(0f, h * 0.15f), Size(w * 0.45f, h * 0.3f), r)
         drawRoundRect(color, Offset(0f, h * 0.28f), Size(w, h * 0.6f), r)
         drawRoundRect(Color.White.copy(alpha = 0.15f), Offset(0f, h * 0.38f), Size(w, h * 0.5f), r)
+    }
+}
+
+/** The backdrop's menu, opened by a long press on empty space: the tree, a picture from a file, or nothing. */
+@Composable
+private fun BackdropMenu(at: Offset, onDismiss: () -> Unit) {
+    val store = LocalDialBackdrop.current ?: return
+    val current by store.backdrop.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                store.import(uri).onFailure {
+                    android.widget.Toast.makeText(context, it.message ?: "The picture could not be used.", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        onDismiss()
+    }
+    Box(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }) {
+        DropdownMenu(expanded = true, onDismissRequest = onDismiss) {
+            DropdownMenuItem(
+                text = { Text("Tree backdrop") },
+                trailingIcon = { if (current == Backdrop.Tree) Icon(Icons.Default.Check, contentDescription = "In use") },
+                onClick = { store.set(Backdrop.Tree); onDismiss() },
+            )
+            DropdownMenuItem(
+                text = { Text(if (current is Backdrop.Picture) "Another picture (PNG or SVG)\u2026" else "Picture (PNG or SVG)\u2026") },
+                trailingIcon = { if (current is Backdrop.Picture) Icon(Icons.Default.Check, contentDescription = "In use") },
+                onClick = { pick.launch(arrayOf("image/png", "image/svg+xml")) },
+            )
+            DropdownMenuItem(
+                text = { Text("No backdrop") },
+                trailingIcon = { if (current == Backdrop.Plain) Icon(Icons.Default.Check, contentDescription = "In use") },
+                onClick = { store.set(Backdrop.Plain); onDismiss() },
+            )
+        }
     }
 }

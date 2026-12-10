@@ -174,6 +174,11 @@ class EpicormickApp : Application() {
         FolderIcons(this, File(filesDir, "folder-icons"), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
     }
 
+    /** What is drawn behind the speed dial. */
+    val dialBackdrop: DialBackdrop by lazy {
+        DialBackdrop(this, File(filesDir, "backdrop"), PrefsBacking(getSharedPreferences("epicormick", MODE_PRIVATE)))
+    }
+
     val favicons: FaviconStore by lazy {
         FaviconStore(File(cacheDir, "favicons"), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
     }
