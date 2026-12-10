@@ -316,47 +316,22 @@ fun LockBranchIcon(open: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** An open book: reader view. */
+/**
+ * An open book: reader view. Arcticons' books ([Arcticons.reader], CC BY-SA 4.0), with a thicker line; our earlier
+ * one is kept in art/reader-backup-v1.
+ */
 @Composable
 fun ReaderIcon(modifier: Modifier = Modifier) {
-    val color = LocalContentColor.current
-    Canvas(modifier.size(MenuIconSize)) {
-        val w = size.width
-        val stroke = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-        // Two pages meeting at the spine, a little lower in the middle.
-        val left = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.5f, w * 0.28f)
-            quadraticTo(w * 0.32f, w * 0.18f, w * 0.1f, w * 0.22f)
-            lineTo(w * 0.1f, w * 0.78f)
-            quadraticTo(w * 0.32f, w * 0.74f, w * 0.5f, w * 0.84f)
-            close()
-        }
-        val right = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.5f, w * 0.28f)
-            quadraticTo(w * 0.68f, w * 0.18f, w * 0.9f, w * 0.22f)
-            lineTo(w * 0.9f, w * 0.78f)
-            quadraticTo(w * 0.68f, w * 0.74f, w * 0.5f, w * 0.84f)
-            close()
-        }
-        drawPath(left, color, style = stroke)
-        drawPath(right, color, style = stroke)
-    }
+    ArcticonGlyph(Arcticons.reader, LocalContentColor.current, modifier.size(MenuIconSize), line = 3.2f)
 }
 
-/** Two chain links: copy the page's address (two stacked pages, [CopyIcon], are for duplicating a tab). */
+/**
+ * Two chain links: copy the page's address (two stacked pages, [CopyIcon], are for duplicating a tab). Arcticons'
+ * link ([Arcticons.link], CC BY-SA 4.0), with a thicker line; our earlier one is kept in art/link-backup-v1.
+ */
 @Composable
 fun LinkIcon(modifier: Modifier = Modifier) {
-    val color = LocalContentColor.current
-    Canvas(modifier.size(MenuIconSize)) {
-        val w = size.width
-        val h = size.height
-        val stroke = Stroke(1.8.dp.toPx())
-        val linkHeight = h * 0.3f
-        rotate(-45f, center) {
-            drawRoundRect(color, Offset(w * 0.06f, (h - linkHeight) / 2), Size(w * 0.5f, linkHeight), CornerRadius(linkHeight / 2), stroke)
-            drawRoundRect(color, Offset(w * 0.44f, (h - linkHeight) / 2), Size(w * 0.5f, linkHeight), CornerRadius(linkHeight / 2), stroke)
-        }
-    }
+    ArcticonGlyph(Arcticons.link, LocalContentColor.current, modifier.size(MenuIconSize), line = 3.2f)
 }
 
 /** Two footprints, one ahead of the other: "Cover your tracks". */

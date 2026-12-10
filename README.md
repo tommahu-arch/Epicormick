@@ -14,7 +14,7 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
 - **Site permissions**: location, camera, microphone, autoplay (blocked by default), protected content (DRM) and devices on your network, asked per site and remembered; the eye shows what a site may use (red while it uses the camera, microphone or location). No notifications.
 - **Split view.** Two panes, each with its own pill and address bar. Portrait: horizontal separator; landscape: vertical. Drag the separator, double-tap to reset, long-press for close, swap panes and equal sizes.
 - **Private tabs** behind a fingerprint or screen lock, kept apart from the normal tabs, with no history.
-- **Speed dial, bookmarks and history.** Top-level folders show as titles with icons: the plain folder, a PNG or SVG picture, or an icon from an installed icon pack. Behind them, a faint tree drawn like the app icon, or a picture of your own.
+- **Speed dial, bookmarks and history.** Top-level folders show as titles with icons: the plain folder, a PNG or SVG picture, or an icon from an installed icon pack. Behind them, a faint tree filling the screen, or a picture of your own.
 - **Sync and backup** (optional, off by default): bookmarks shared between devices, and each device's settings and
   user agents backed up with restore points, through Google Drive, pCloud or a folder on the device. Encrypted on the device
   with your password. A forgotten password cannot be recovered.
@@ -50,6 +50,22 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.20
+
+- **New bookmarks backdrop tree**: instead of the faded copy of the icon, a tree that fills the whole area. Its trunk
+  rises from the bottom into a rounded crown of irregular, thin branches, some ending in small rings, with a pale
+  shoot low on the trunk. Long-press empty space among the bookmarks to switch to a picture of your own or to no
+  backdrop, as before.
+- **Line icons from Arcticons** (CC BY-SA 4.0) for the uBlock shield, the search engines, bookmark, copy address,
+  share, reader view, home and private tabs. The number of blocked requests now sits inside the shield instead of
+  a badge over it.
+- **Settings > Colours**: light, dark or follow Android; an accent colour; the address bar colour of standard and of
+  private tabs (ten swatches or any #RRGGBB); "Restore default colours". Text in a coloured bar stays readable.
+- **Fixed**: after Home, the tab kept the name of the page it left, and back and forward could not be reached from
+  the address bar. Tabs showing the speed dial are now called "Bookmarks" in the tree.
+- Tried on the tablet: the icons and the Home fix. Not yet tried by hand: the backdrop tree's picture and "none"
+  choices, most of the colour settings.
 
 ### 0.0.19
 
@@ -208,3 +224,5 @@ First public build. Everything above is in, with these caveats:
 ## Licence
 
 MPL-2.0. See `LICENSE`. Dependencies are Apache-2.0, MIT, BSD, ISC or MPL, apart from Google Play Services libraries: FIDO, which GeckoView's POM pulls in, and the authorization library used to sign in to Google Drive.
+
+Some icons come from [Arcticons](https://github.com/Arcticons-team/Arcticons), by the Arcticons team and contributors, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Icons changed for Epicormick are shared under the same licence.

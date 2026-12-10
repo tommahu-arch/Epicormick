@@ -35,7 +35,18 @@ data class AppSettings(
     val keepPageText: Boolean = true,
     /** Which cookies sites may keep. */
     val cookiePolicy: org.epicormick.browser.engine.CookiePolicy = org.epicormick.browser.engine.CookiePolicy.CrossSiteIsolated,
-)
+    /** Light or dark. */
+    val theme: ThemeMode = ThemeMode.System,
+    /** The accent (ARGB), or null for the default of the light or dark theme. */
+    val accentColor: Int? = null,
+    /** The address bar's background in standard tabs (ARGB), or null for the theme's surface. */
+    val barColor: Int? = null,
+    /** The address bar's background in private tabs (ARGB), or null for the theme's default. */
+    val privateBarColor: Int? = null,
+) {
+    /** Whether any colour differs from the defaults (the theme is not a colour: it is left out). */
+    val customColors: Boolean get() = accentColor != null || barColor != null || privateBarColor != null
+}
 
 /** The text sizes offered, in percent. */
 val TEXT_SIZES = listOf(80, 90, 100, 110, 120, 130, 150, 175, 200)
@@ -78,6 +89,10 @@ class SettingsStore(
             .firstOrNull { it.name == backing.getString(TRACKING_PROTECTION) } ?: org.epicormick.browser.engine.TrackingProtection.Standard,
         textSize = backing.getString(TEXT_SIZE)?.toIntOrNull()?.takeIf { it in TEXT_SIZES },
         cookiePolicy = cookiePolicyOf(backing.getString(COOKIE_POLICY)) ?: org.epicormick.browser.engine.CookiePolicy.CrossSiteIsolated,
+        theme = ThemeMode.entries.firstOrNull { it.name == backing.getString(THEME) } ?: ThemeMode.System,
+        accentColor = AppColors.parse(backing.getString(ACCENT_COLOR)),
+        barColor = AppColors.parse(backing.getString(BAR_COLOR)),
+        privateBarColor = AppColors.parse(backing.getString(PRIVATE_BAR_COLOR)),
     )
 
     private fun cookiePolicyOf(name: String?) = org.epicormick.browser.engine.CookiePolicy.entries.firstOrNull { it.name == name }
@@ -107,7 +122,18 @@ class SettingsStore(
             TRACKING_PROTECTION to trackingProtection.name,
             TEXT_SIZE to (textSize?.toString() ?: TEXT_SIZE_SYSTEM),
             COOKIE_POLICY to cookiePolicy.name,
+            THEME to theme.name,
+            ACCENT_COLOR to colorText(accentColor),
+            BAR_COLOR to colorText(barColor),
+            PRIVATE_BAR_COLOR to colorText(privateBarColor),
         )
+    }
+
+    private fun colorText(color: Int?) = color?.let(AppColors::format) ?: COLOR_DEFAULT
+
+    /** A backed-up colour: [COLOR_DEFAULT], a colour, or (missing or odd) nothing to change. */
+    private fun restoreColor(text: String?, set: (Int?) -> Unit) {
+        if (text == COLOR_DEFAULT) set(null) else AppColors.parse(text)?.let(set)
     }
 
     /**
@@ -132,7 +158,43 @@ class SettingsStore(
         org.epicormick.browser.engine.TrackingProtection.entries
             .firstOrNull { it.name == values[TRACKING_PROTECTION] }?.let(::setTrackingProtection)
         cookiePolicyOf(values[COOKIE_POLICY])?.let(::setCookiePolicy)
+        ThemeMode.entries.firstOrNull { it.name == values[THEME] }?.let(::setTheme)
+        restoreColor(values[ACCENT_COLOR], ::setAccentColor)
+        restoreColor(values[BAR_COLOR], ::setBarColor)
+        restoreColor(values[PRIVATE_BAR_COLOR], ::setPrivateBarColor)
     }
+
+    fun setTheme(mode: ThemeMode) {
+        backing.put(THEME, mode.name)
+        _settings.value = _settings.value.copy(theme = mode)
+    }
+
+    /** null = the theme's default accent. */
+    fun setAccentColor(color: Int?) {
+        backing.put(ACCENT_COLOR, color?.let(AppColors::format))
+        _settings.value = _settings.value.copy(accentColor = color?.let(::opaque))
+    }
+
+    /** null = the theme's surface. */
+    fun setBarColor(color: Int?) {
+        backing.put(BAR_COLOR, color?.let(AppColors::format))
+        _settings.value = _settings.value.copy(barColor = color?.let(::opaque))
+    }
+
+    /** null = the theme's default for private tabs. */
+    fun setPrivateBarColor(color: Int?) {
+        backing.put(PRIVATE_BAR_COLOR, color?.let(AppColors::format))
+        _settings.value = _settings.value.copy(privateBarColor = color?.let(::opaque))
+    }
+
+    /** Back to the default accent and address bar colours; the theme (light or dark) stays. */
+    fun resetColors() {
+        setAccentColor(null)
+        setBarColor(null)
+        setPrivateBarColor(null)
+    }
+
+    private fun opaque(color: Int) = color or 0xFF000000.toInt()
 
     fun setTrackingProtection(level: org.epicormick.browser.engine.TrackingProtection) {
         backing.put(TRACKING_PROTECTION, level.name)
@@ -207,5 +269,10 @@ class SettingsStore(
         const val ASK_BEFORE_DOWNLOAD = "ask_before_download"
         const val KEEP_PAGE_TEXT = "keep_page_text"
         const val PRIVATE_LOCK = "require_private_lock"
+        const val THEME = "theme"
+        const val ACCENT_COLOR = "accent_color"
+        const val BAR_COLOR = "bar_color"
+        const val PRIVATE_BAR_COLOR = "private_bar_color"
+        const val COLOR_DEFAULT = "default"
     }
 }

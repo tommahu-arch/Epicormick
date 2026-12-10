@@ -93,6 +93,21 @@ Thomas chose (2026-12-10) to keep page text on disk so the search works for unlo
 - Settings > Tab search > "Search inside pages" (on by default **(proposed)**); off deletes the file. Cover your
   tracks' "Browsing history" also clears the kept text for the chosen range.
 
+### Colours (Thomas, 2026-12-10; built, not yet tried by hand)
+
+Settings > Colours: an accent and the address bar colour of private tabs (asked by Thomas), with a button that
+restores the default colours. Added on inference **(proposed)**: light/dark (follow Android, light, dark; the
+system bar icons follow it) and the address bar colour of standard tabs.
+
+- Each colour: Default, ten swatches (`AppColors`, the icon's greens first), or Custom… (#RRGGBB). Stored as
+  `#RRGGBB`; null means the theme's default (accent: Material primary; standard bar: surface; private bar:
+  tertiaryContainer).
+- Text and icons on a chosen colour turn near-black or near-white, whichever has the higher WCAG contrast
+  (`AppColors.wantsDarkContent`, unit tested); in a coloured address bar this replaces onSurface.
+- "Restore default colours" resets the accent and both bars; light/dark stays.
+- Backed up with settings and restored on any device **(proposed)**.
+- One accent for both light and dark **(proposed)**: a pale accent reads poorly on the light theme.
+
 ### Speed dial (bookmarks)
 
 Modelled on Vivaldi's Speed Dial: a grid of icons and folders, shown by default in every new tab.
@@ -108,9 +123,13 @@ icons listed from the pack's `drawable.xml`, else `appfilter.xml`). The key (`Fo
 picture does not (Thomas): pack icons show where the same pack is installed, imported pictures only on their
 device; elsewhere the plain folder. Custom icons keep their own colours (only the plain folder takes the accent).
 
-Backdrop (Thomas, 2026-12-10; released in 0.0.19, Thomas confirmed it works on the tablet): behind the speed dial, the icon's
-tree (same coordinates as `art/make_icon.py`, no outline, layer alpha 0.09 on dark, 0.2 on light), feet at the
-bottom. Long-press on empty grid space: tree, a PNG or SVG picture (5 MB at most, cropped to fill, 55 % scrim of
+Backdrop (Thomas, 2026-12-10; released in 0.0.19, Thomas confirmed it works on the tablet): behind the speed dial, a
+grown tree (since `feature/circuit-backdrop`; 0.0.19 had a faded copy of the icon, which Thomas found gross; he then
+asked for a tree filling the whole area, trunk from the bottom, elliptic crown, organic rather than geometric).
+`art/backdrop_tree.py` grows it (space colonization, fixed seed) and writes `BackdropTreeData.kt` (generated: one
+string constant, a large array literal exceeds the JVM method size) plus previews. Own drawing; Thomas pointed at
+stock circuit-tree pictures as inspiration, none copied. Stretched to the whole area; layer alpha 0.26 on dark,
+0.38 on light. Long-press on empty grid space: tree, a PNG or SVG picture (5 MB at most, cropped to fill, 55 % scrim of
 the background colour; only the one in use is kept in `files/backdrop/`), or none. Saved on the device only, not
 synced or backed up **(proposed)**.
 Never put `detectTapGestures` on a parent of the speed dial entries: it consumes the touches and the entries stop
@@ -286,6 +305,10 @@ Project code is MPL-2.0 (decided). The rest of this section is **(proposed)**.
   Exception decided by Thomas (2026-12-09): the Google Play Services library needed for the Drive sync sign-in.
   GeckoView's POM pulls in `com.google.android.gms:play-services-fido` (Google Play Services licence, not on
   this list). Decide whether to keep or exclude it.
+  Exception decided by Thomas (2026-12-10): icons from Arcticons (github.com/Arcticons-team/Arcticons), CC BY-SA 4.0.
+  Icons only, never its app code (GPL-3.0). Keep the credit in About (`AboutScreen.kt`) and the README; an icon we
+  change, or a drawing built from one, is CC BY-SA 4.0 and must say so. Prefer generic symbols: brand-logo icons
+  carry the brand's trademark, which the licence does not cover.
 - Candy browser (sk2andy/candy-browser) is UI inspiration only. Its first-party code is
   PolyForm Noncommercial: **do not copy code or assets from it.**
 

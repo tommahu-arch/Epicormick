@@ -264,7 +264,9 @@ internal class GeckoTab(
                 committedUrl = url.orEmpty()
                 prompts.pageChanged()
                 permissions.forgetSaved(perms)
-                _state.update { it.copy(url = committedUrl) }
+                // An empty page has no <title>, so no title change follows: drop the last page's title, which
+                // would otherwise stay (Home shows the speed dial on about:blank).
+                _state.update { if (committedUrl == "about:blank") it.copy(url = committedUrl, title = "") else it.copy(url = committedUrl) }
                 // Reached by a link (not through load): switch to the site's remembered user agent and reload.
                 ruleFor(committedUrl)?.let { spec ->
                     apply(spec)

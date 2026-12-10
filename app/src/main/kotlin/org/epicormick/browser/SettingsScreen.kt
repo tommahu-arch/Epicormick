@@ -134,6 +134,9 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit, modifier: Modifier
             )
         }
 
+        Section("Colours")
+        ColorSettings(settings, store)
+
         Section("Default browser")
         var resumed by remember { mutableStateOf(0) }
         androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumed++ }
