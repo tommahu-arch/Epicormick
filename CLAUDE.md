@@ -524,6 +524,13 @@ Thomas confirmed on the tablet (2026-12-10): everything in it works.
 or none, by long press on empty space). Thomas confirmed it works on the tablet, after a fix: the first build's
 long-press detector took the bookmarks' taps.
 
+**v0.0.20 published (2026-12-11)**, on Thomas's go-ahead: backdrop tree filling the speed dial, Arcticons line icons
+(shield with the blocked count inside, engines, bookmark, copy address, share, reader, home, private tabs; earlier
+designs in `art/*-backup-v1`), Settings > Colours, Home fix (tabs on the speed dial are named "Bookmarks"; back and
+forward in the address popup there), share to Epicormick (`ACTION_SEND` text), long-press menu for pictures, videos
+and sounds with icons. Tried by Thomas on the tablet: the icons, the Home fix, sharing, the long-press menu, a bar
+colour and the accent. Not yet tried by hand: the backdrop's picture and "none" choices, the rest of Colours.
+
 ## To confirm
 
 - All items marked **(proposed)**
