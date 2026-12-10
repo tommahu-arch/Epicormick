@@ -150,6 +150,47 @@ class Downloader(
         return id
     }
 
+    /**
+     * Fetches [url] (http or https) into [dest] for the app's own use (copying or sharing a picture), not as a
+     * download: nothing is listed. [onDone] gets the media type the server gave, or the failure, on the caller's
+     * scope. Stops with a failure past [maxBytes].
+     */
+    fun fetchToFile(url: String, private: Boolean, referrer: String?, dest: File, maxBytes: Long, onDone: (Result<String?>) -> Unit) {
+        if (!url.startsWith("https://", true) && !url.startsWith("http://", true)) {
+            onDone(Result.failure(IOException("not a web address")))
+            return
+        }
+        engine.fetch(url, private, referrer) { result ->
+            scope.launch {
+                val outcome = result.mapCatching { request ->
+                    try {
+                        kotlinx.coroutines.withContext(io) {
+                            if (request.contentLength > maxBytes) throw IOException("too large")
+                            dest.outputStream().use { out ->
+                                val buffer = ByteArray(64 * 1024)
+                                var total = 0L
+                                while (true) {
+                                    val n = request.stream.read(buffer)
+                                    if (n < 0) break
+                                    total += n
+                                    if (total > maxBytes) throw IOException("too large")
+                                    out.write(buffer, 0, n)
+                                }
+                            }
+                        }
+                        request.mimeType
+                    } catch (e: IOException) {
+                        dest.delete()
+                        throw e
+                    } finally {
+                        request.close()
+                    }
+                }
+                onDone(outcome)
+            }
+        }
+    }
+
     /** Tries a failed or cancelled download again, as a new entry. */
     fun retry(id: String) {
         val old = _log.value[id] ?: return

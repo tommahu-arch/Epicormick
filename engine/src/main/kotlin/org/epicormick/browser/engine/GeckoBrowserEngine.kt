@@ -264,7 +264,9 @@ internal class GeckoTab(
                 committedUrl = url.orEmpty()
                 prompts.pageChanged()
                 permissions.forgetSaved(perms)
-                _state.update { it.copy(url = committedUrl) }
+                // An empty page has no <title>, so no title change follows: drop the last page's title, which
+                // would otherwise stay (Home shows the speed dial on about:blank).
+                _state.update { if (committedUrl == "about:blank") it.copy(url = committedUrl, title = "") else it.copy(url = committedUrl) }
                 // Reached by a link (not through load): switch to the site's remembered user agent and reload.
                 ruleFor(committedUrl)?.let { spec ->
                     apply(spec)
@@ -324,7 +326,16 @@ internal class GeckoTab(
                 screenY: Int,
                 element: GeckoSession.ContentDelegate.ContextElement,
             ) {
-                element.linkUri?.takeIf { it.isNotEmpty() }?.let { onLinkLongPress?.invoke(LinkPress(it, screenX, screenY, element.linkText.orEmpty())) }
+                val kind = when (element.type) {
+                    GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE -> MediaKind.Image
+                    GeckoSession.ContentDelegate.ContextElement.TYPE_VIDEO -> MediaKind.Video
+                    GeckoSession.ContentDelegate.ContextElement.TYPE_AUDIO -> MediaKind.Audio
+                    else -> null
+                }
+                val media = element.srcUri?.takeIf { kind != null && it.isNotEmpty() }?.let { PressedMedia(kind!!, it, element.altText.orEmpty()) }
+                val link = element.linkUri.orEmpty()
+                if (link.isEmpty() && media == null) return
+                onLinkLongPress?.invoke(LinkPress(link, screenX, screenY, element.linkText.orEmpty(), media))
             }
         }
         // A popup's session is opened by the engine itself, when it is handed to the page's window request.

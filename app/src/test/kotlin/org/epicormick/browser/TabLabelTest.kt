@@ -16,10 +16,15 @@ class TabLabelTest {
         assertEquals("example.org", tabLabel(TabInfo("https://www.example.org/path", "")))
     }
 
-    @Test fun blankTabsAreNewTabs() {
-        assertEquals("New tab", tabLabel(TabInfo("about:blank", "")))
-        assertEquals("New tab", tabLabel(TabInfo("", "")))
-        assertEquals("New tab", tabLabel(null))
+    @Test fun blankTabsShowTheBookmarks() {
+        assertEquals("Bookmarks", tabLabel(TabInfo("about:blank", "")))
+        assertEquals("Bookmarks", tabLabel(TabInfo("", "")))
+        assertEquals("Bookmarks", tabLabel(null))
+    }
+
+    @Test fun homeDropsTheTitleOfThePageBefore() {
+        // Home loads about:blank, which reports no title of its own.
+        assertEquals("Bookmarks", tabLabel(TabInfo("about:blank", "After a week with the Samsung Galaxy Buds")))
     }
 
     @Test fun anUnparsableUrlIsShownAsIs() {

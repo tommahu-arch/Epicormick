@@ -135,4 +135,51 @@ class AppSettingsTest {
         to.restore(mapOf("search_engine" to "Bing"), sameType = true)
         assertEquals(SearchEngine.DuckDuckGo, to.settings.value.searchEngine)
     }
+
+    @Test fun `colours default to the theme's, are saved, reset together and backed up`() {
+        val backing = MapBacking()
+        val store = SettingsStore(backing)
+        with(store.settings.value) {
+            assertEquals(ThemeMode.System, theme)
+            assertNull(accentColor)
+            assertNull(barColor)
+            assertNull(privateBarColor)
+            assertEquals(false, customColors)
+        }
+        store.setTheme(ThemeMode.Dark)
+        store.setAccentColor(0xFF9CC8B0.toInt())
+        store.setBarColor(0xFF424F52.toInt())
+        store.setPrivateBarColor(0xFF3B2A4A.toInt())
+        with(SettingsStore(backing).settings.value) {
+            assertEquals(ThemeMode.Dark, theme)
+            assertEquals(0xFF9CC8B0.toInt(), accentColor)
+            assertEquals(0xFF424F52.toInt(), barColor)
+            assertEquals(0xFF3B2A4A.toInt(), privateBarColor)
+            assertTrue(customColors)
+        }
+
+        val other = SettingsStore(MapBacking())
+        other.restore(store.export(), sameType = false)
+        assertEquals(store.settings.value, other.settings.value.copy(desktopSite = store.settings.value.desktopSite))
+
+        // Reset: the three colours go back to the defaults, on this device and through the backup; the theme stays.
+        store.resetColors()
+        with(SettingsStore(backing).settings.value) {
+            assertEquals(ThemeMode.Dark, theme)
+            assertNull(accentColor)
+            assertNull(barColor)
+            assertNull(privateBarColor)
+        }
+        other.restore(store.export(), sameType = false)
+        assertNull(other.settings.value.accentColor)
+        assertNull(other.settings.value.privateBarColor)
+
+        // A backup from an older version (no colours in it) or with an odd value changes nothing.
+        other.setAccentColor(0xFFEF9A9A.toInt())
+        other.restore(mapOf("accent_color" to "pink", "theme" to "Sepia"), sameType = true)
+        assertEquals(0xFFEF9A9A.toInt(), other.settings.value.accentColor)
+        assertEquals(ThemeMode.Dark, other.settings.value.theme)
+        // An odd saved value falls back to the default.
+        assertNull(SettingsStore(MapBacking(mutableMapOf("bar_color" to "#12"))).settings.value.barColor)
+    }
 }

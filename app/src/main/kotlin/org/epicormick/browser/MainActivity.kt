@@ -114,13 +114,22 @@ class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    /** A web link from another app opens in a new top-level tab of the classic tabs (never a private one). */
+    /**
+     * A web link from another app, or text shared with Epicormick (its first link, else a search with the standard
+     * tabs' engine), opens in a new top-level tab of the classic tabs (never a private one).
+     */
     private fun openLink(intent: android.content.Intent?) {
-        if (intent?.action != android.content.Intent.ACTION_VIEW) return
+        if (intent == null) return
         if (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        val uri = intent.data ?: return
-        if (uri.scheme != "http" && uri.scheme != "https") return
-        val spaces = (application as EpicormickApp).spaces
+        val app = application as EpicormickApp
+        val target = when (intent.action) {
+            android.content.Intent.ACTION_VIEW -> intent.data?.takeIf { it.scheme == "http" || it.scheme == "https" }?.toString()
+            android.content.Intent.ACTION_SEND ->
+                sharedTarget(intent.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT)?.toString(), app.settings.settings.value.searchEngine)
+            else -> null
+        } ?: return
+        val uri = android.net.Uri.parse(target)
+        val spaces = app.spaces
         spaces.hidePrivate()
         // The home screen (a blank tab) takes the link; a page in front is kept, and the link gets a tab of its own.
         val current = spaces.classic.state.value.current

@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import android.content.res.Configuration
 import androidx.activity.compose.LocalActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -57,7 +58,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -102,6 +102,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -133,12 +134,67 @@ fun BrowserScreen(
     engineInfo: EngineInfo,
     engineUpdates: EngineUpdateChecker,
 ) {
-    val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+    val look by settingsStore.settings.collectAsStateWithLifecycle()
+    val dark = when (look.theme) {
+        ThemeMode.System -> isSystemInDarkTheme()
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
+    val colors = appColorScheme(dark, look.accentColor)
+    // The status and navigation bar icons follow the theme chosen here, not only Android's.
+    val activity = LocalActivity.current as? androidx.activity.ComponentActivity
+    LaunchedEffect(activity, dark) {
+        val style = if (dark) {
+            androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        } else {
+            androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        }
+        activity?.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
     MaterialTheme(colorScheme = colors) {
+      CompositionLocalProvider(LocalBarColors provides BarChoice(look.barColor, look.privateBarColor)) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             BrowserContent(spaces, lock, bookmarks, history, favicons, adBlock, settingsStore, downloader, siteAgents, engineInfo, engineUpdates)
         }
+      }
     }
+}
+
+/** The light or dark scheme, with the user's [accent] (ARGB) if there is one. */
+private fun appColorScheme(dark: Boolean, accent: Int?): androidx.compose.material3.ColorScheme {
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    if (accent == null) return base
+    val color = Color(accent)
+    return base.copy(primary = color, onPrimary = contentOn(accent), surfaceTint = color)
+}
+
+/** Near-black or near-white, whichever reads better on [color] (ARGB). */
+private fun contentOn(color: Int): Color =
+    if (AppColors.wantsDarkContent(color)) Color(0xFF1C1B1F) else Color(0xFFF4EFF4)
+
+/** The address bar colours the user chose (ARGB), null for the defaults. */
+private data class BarChoice(val standard: Int?, val private: Int?)
+
+private val LocalBarColors = androidx.compose.runtime.staticCompositionLocalOf { BarChoice(null, null) }
+
+/** What the address bar is drawn with: its background, its content colour, and the scheme for its contents. */
+private class BarColors(val background: Color, val content: Color, val scheme: androidx.compose.material3.ColorScheme)
+
+@Composable
+private fun barColors(isPrivate: Boolean): BarColors {
+    val base = MaterialTheme.colorScheme
+    val choice = LocalBarColors.current.let { if (isPrivate) it.private else it.standard }
+    if (choice == null) {
+        val background = if (isPrivate) base.tertiaryContainer else base.surface
+        return BarColors(background, androidx.compose.material3.contentColorFor(background), base)
+    }
+    val background = Color(choice)
+    val content = contentOn(choice)
+    return BarColors(
+        background,
+        content,
+        base.copy(surface = background, onSurface = content, onSurfaceVariant = content.copy(alpha = 0.75f)),
+    )
 }
 
 @Composable
@@ -695,7 +751,8 @@ private fun BrowserPane(
     // A phone, or a narrow split pane: the address bar cannot share a row with the pill.
     val compact = maxWidth < COMPACT_WIDTH
     // Gone once typing starts, so the suggestions get the room.
-    val showActions = addressFocused && typedAddress == null && !blank && !isSettings
+    // On the speed dial (Home), only while there is a page to go back or forward to.
+    val showActions = addressFocused && typedAddress == null && !isSettings && (!blank || state.canGoBack || state.canGoForward)
     SideEffect { actionsShown = showActions }
     // There the two bars are thinner: smaller buttons and less room around them.
     val buttonSize = if (compact) COMPACT_BUTTON else LocalMinimumInteractiveComponentSize.current
@@ -854,6 +911,22 @@ private fun BrowserPane(
                             android.widget.Toast.makeText(appContext, "Downloading\u2026 see Downloads in the menu", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     },
+                    onOpenMedia = { src -> manager.newChild(uri = src) },
+                    onSaveMedia = { src ->
+                        if (downloader.saveLink(src, isPrivate, state.url.takeIf { it.startsWith("http") }) != null) {
+                            android.widget.Toast.makeText(appContext, "Downloading\u2026 see Downloads in the menu", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onCopyImage = { src ->
+                        fetchSharedImage(appContext, downloader, src, isPrivate, state.url.takeIf { it.startsWith("http") }) { uri, _ ->
+                            copyImage(appContext, uri)
+                        }
+                    },
+                    onShareImage = { src ->
+                        fetchSharedImage(appContext, downloader, src, isPrivate, state.url.takeIf { it.startsWith("http") }) { uri, type ->
+                            shareImage(appContext, uri, type)
+                        }
+                    },
                     onDismiss = { linkPress = null },
                 )
             }
@@ -892,6 +965,7 @@ private fun BrowserPane(
             if (showActions && !treeOpen) {
                 AddressActions(
                     compact = compact,
+                    page = !blank,
                     loading = state.loading,
                     canGoBack = state.canGoBack,
                     canGoForward = state.canGoForward,
@@ -956,36 +1030,74 @@ private fun LinkMenu(
     onOpenInSplit: () -> Unit,
     onBookmark: () -> Unit,
     onDownload: () -> Unit,
+    onOpenMedia: (String) -> Unit,
+    onSaveMedia: (String) -> Unit,
+    onCopyImage: (String) -> Unit,
+    onShareImage: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val offset = with(density) { DpOffset(press.x.toDp(), press.y.toDp()) }
+    val media = press.media
+    val isLink = press.url.isNotEmpty()
+    // The same drawn icons as the tab tree's and the page's menus; they take the item's colour (greyed when off).
+    @Composable fun shareIcon() = ShareGlyph(color = LocalContentColor.current, modifier = Modifier.size(24.dp))
     DropdownMenu(expanded = true, onDismissRequest = onDismiss, offset = offset) {
-        DropdownMenuItem(
-            text = { Text("Open link in new tab") },
-            onClick = { onOpenInNewTab(); onDismiss() },
-        )
-        DropdownMenuItem(
-            text = { Text("Open link in new background tab") },
-            onClick = { onOpenInBackgroundTab(); onDismiss() },
-        )
-        DropdownMenuItem(
-            text = { Text("Open link in split view") },
-            onClick = { onOpenInSplit(); onDismiss() },
-        )
-        DropdownMenuItem(
-            text = { Text("Copy link address") },
-            onClick = { copyToClipboard(context, "link", press.url); onDismiss() },
-        )
-        DropdownMenuItem(
-            text = { Text("Copy link text") },
-            enabled = press.text.isNotBlank(),
-            onClick = { copyToClipboard(context, "link text", press.text.trim()); onDismiss() },
-        )
-        DropdownMenuItem(text = { Text("Download link") }, onClick = { onDownload(); onDismiss() })
-        DropdownMenuItem(text = { Text("Bookmark link") }, onClick = { onBookmark(); onDismiss() })
-        DropdownMenuItem(text = { Text("Share link") }, onClick = { shareText(context, press.url); onDismiss() })
+        // A picture, video or sound first (a linked picture is mostly pressed for the picture), then the link.
+        if (media != null) {
+            val noun = when (media.kind) {
+                org.epicormick.browser.engine.MediaKind.Image -> "image"
+                org.epicormick.browser.engine.MediaKind.Video -> "video"
+                org.epicormick.browser.engine.MediaKind.Audio -> "audio"
+            }
+            val web = media.src.startsWith("http://", true) || media.src.startsWith("https://", true)
+            val isImage = media.kind == org.epicormick.browser.engine.MediaKind.Image
+            val usable = web || (isImage && media.src.startsWith("data:", true))
+            DropdownMenuItem(text = { Text("Open $noun in new tab") }, leadingIcon = { NewChildIcon() }, enabled = usable, onClick = { onOpenMedia(media.src); onDismiss() })
+            // Only a web address can be fetched as a download (data: and blob: pictures belong to the page).
+            DropdownMenuItem(text = { Text("Save $noun") }, leadingIcon = { DownloadIcon() }, enabled = web, onClick = { onSaveMedia(media.src); onDismiss() })
+            if (isImage) {
+                DropdownMenuItem(text = { Text("Copy image") }, leadingIcon = { CopyIcon() }, enabled = usable, onClick = { onCopyImage(media.src); onDismiss() })
+            }
+            DropdownMenuItem(
+                text = { Text("Copy $noun address") }, leadingIcon = { LinkIcon() },
+                enabled = web,
+                onClick = { copyToClipboard(context, "$noun address", media.src); onDismiss() },
+            )
+            if (isImage) {
+                DropdownMenuItem(text = { Text("Share image") }, leadingIcon = { shareIcon() }, enabled = usable, onClick = { onShareImage(media.src); onDismiss() })
+            } else {
+                DropdownMenuItem(text = { Text("Share $noun address") }, leadingIcon = { shareIcon() }, enabled = web, onClick = { shareText(context, media.src); onDismiss() })
+            }
+            if (isLink) androidx.compose.material3.HorizontalDivider()
+        }
+        if (isLink) {
+            DropdownMenuItem(
+                text = { Text("Open link in new tab") }, leadingIcon = { NewChildIcon() },
+                onClick = { onOpenInNewTab(); onDismiss() },
+            )
+            DropdownMenuItem(
+                text = { Text("Open link in new background tab") }, leadingIcon = { NewChildIcon() },
+                onClick = { onOpenInBackgroundTab(); onDismiss() },
+            )
+            DropdownMenuItem(
+                text = { Text("Open link in split view") }, leadingIcon = { SplitIcon() },
+                onClick = { onOpenInSplit(); onDismiss() },
+            )
+            DropdownMenuItem(
+                text = { Text("Copy link address") }, leadingIcon = { LinkIcon() },
+                onClick = { copyToClipboard(context, "link", press.url); onDismiss() },
+            )
+            DropdownMenuItem(
+                text = { Text("Copy link text") }, leadingIcon = { CopyIcon() },
+                enabled = press.text.isNotBlank(),
+                onClick = { copyToClipboard(context, "link text", press.text.trim()); onDismiss() },
+            )
+            DropdownMenuItem(text = { Text("Download link") }, leadingIcon = { DownloadIcon() }, onClick = { onDownload(); onDismiss() })
+            DropdownMenuItem(text = { Text("Bookmark link") }, leadingIcon = { StarGlyph(filled = false, color = LocalContentColor.current, modifier = Modifier.size(24.dp)) }, onClick = { onBookmark(); onDismiss() })
+            DropdownMenuItem(text = { Text("Share link") }, leadingIcon = { shareIcon() }, onClick = { shareText(context, press.url); onDismiss() })
+        }
     }
 }
 
@@ -1109,7 +1221,15 @@ private fun Pill(
             )
         }
         // Home: the speed dial (bookmark page), in the current tab
-        IconButton(onClick = onHome) { Icon(Icons.Default.Home, contentDescription = "Home") }
+        // Arcticons' house (CC BY-SA 4.0); Material's filled house before, see art/home-backup-v1.
+        IconButton(onClick = onHome) {
+            ArcticonGlyph(
+                Arcticons.home,
+                LocalContentColor.current,
+                Modifier.size(24.dp).semantics { contentDescription = "Home" },
+                line = 3.2f,
+            )
+        }
         var menuOpen by remember { mutableStateOf(false) }
         Box {
             IconButton(onClick = { menuOpen = true }) {
@@ -1297,13 +1417,17 @@ private fun AddressBar(
         }
     }
 
+    val bar = barColors(isPrivate)
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = if (isPrivate) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surface,
+        color = bar.background,
+        contentColor = bar.content,
         tonalElevation = 6.dp,
         shadowElevation = 4.dp,
         modifier = modifier,
     ) {
+        // A colour of the user's: the bar's text and icons (drawn in onSurface) take a colour that reads on it.
+        MaterialTheme(colorScheme = bar.scheme) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(start = 4.dp, end = 4.dp),
@@ -1311,12 +1435,12 @@ private fun AddressBar(
             // The search engine: tap to pick another one for this tab.
             var engineMenu by remember { mutableStateOf(false) }
             Box {
-                IconButton(onClick = { engineMenu = true }) { EngineGlyph(engine, favicons) }
+                IconButton(onClick = { engineMenu = true }) { EngineGlyph(engine) }
                 DropdownMenu(expanded = engineMenu, onDismissRequest = { engineMenu = false }) {
                     for (e in SearchEngine.entries) {
                         DropdownMenuItem(
                             text = { Text(e.label) },
-                            leadingIcon = { EngineGlyph(e, favicons) },
+                            leadingIcon = { EngineGlyph(e) },
                             trailingIcon = { if (e == engine) Text("\u2713") },
                             onClick = { engineMenu = false; onEngine(e) },
                         )
@@ -1328,20 +1452,11 @@ private fun AddressBar(
             val typing = compact && focused
             if (shield && !typing) {
                 IconButton(onClick = onShield) {
-                    Box(contentAlignment = Alignment.Center) {
-                        ShieldGlyph(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-                        if (shieldBadge.isNotEmpty()) {
-                            Text(
-                                text = shieldBadge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 3.dp),
-                            )
-                        }
-                    }
+                    ShieldGlyph(
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(if (shieldBadge.isEmpty()) 24.dp else 28.dp),
+                        count = shieldBadge,
+                    )
                 }
             }
             // What the site may use (location, camera...): red while it uses one of them. Tap to change.
@@ -1402,6 +1517,7 @@ private fun AddressBar(
                 )
             }
         }
+        }
     }
 }
 
@@ -1409,6 +1525,8 @@ private fun AddressBar(
 @Composable
 private fun AddressActions(
     compact: Boolean,
+    /** A page is showing (not the speed dial): reload and the page buttons make sense. */
+    page: Boolean,
     loading: Boolean,
     canGoBack: Boolean,
     canGoForward: Boolean,
@@ -1433,7 +1551,9 @@ private fun AddressActions(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
             // x stops a load; the same button refreshes once loaded
-            if (loading) {
+            if (!page) {
+                // Nothing to reload on the speed dial: keep back and forward apart all the same.
+            } else if (loading) {
                 IconButton(onClick = onStop) { Icon(Icons.Default.Close, contentDescription = "Stop") }
             } else {
                 IconButton(onClick = onReload) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
@@ -1441,8 +1561,8 @@ private fun AddressActions(
             IconButton(onClick = onForward, enabled = canGoForward) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward")
             }
-            // A wide address bar has the rest itself.
-            if (!compact) return@Row
+            // A wide address bar has the rest itself; the speed dial has no page to save or share.
+            if (!compact || !page) return@Row
             if (reader != null) {
                 IconButton(onClick = onReader) {
                     CompositionLocalProvider(
@@ -1465,120 +1585,97 @@ private fun AddressActions(
     }
 }
 
-/** The share symbol: three dots joined by two lines. Drawn here, no icon library needed. */
+/**
+ * The share symbol: Arcticons' share icon ([Arcticons.share], CC BY-SA 4.0), with a thicker line. Our earlier
+ * filled-dot version is kept in art/share-backup-v1.
+ */
 @Composable
 private fun ShareGlyph(color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    ArcticonGlyph(Arcticons.share, color, modifier, line = 3.2f)
+}
+
+/**
+ * The bookmark button: Arcticons' star in a circle ([Arcticons.bookmark], CC BY-SA 4.0), with a thicker line; the
+ * star is filled once the page is saved, so "empty" and "full" stay unmistakable. Our earlier plain star is kept
+ * in art/bookmark-backup-v1.
+ */
+@Composable
+private fun StarGlyph(filled: Boolean, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    val outline = rememberArcticon(Arcticons.bookmark)
+    val star = rememberArcticon(Arcticons.bookmarkStar)
     androidx.compose.foundation.Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val top = androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.2f)
-        val mid = androidx.compose.ui.geometry.Offset(w * 0.22f, h * 0.5f)
-        val bottom = androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.8f)
-        val stroke = 1.6.dp.toPx()
-        drawLine(color, mid, top, strokeWidth = stroke)
-        drawLine(color, mid, bottom, strokeWidth = stroke)
-        for (p in listOf(top, mid, bottom)) drawCircle(color, radius = w * 0.13f, center = p)
+        if (filled) fillArcticon(star, color)
+        drawArcticon(outline, color, line = 3.2f)
     }
 }
 
-/** A five-point star, filled or just its outline. Drawn here so "empty" and "full" are unmistakable. */
+/**
+ * The uBlock Origin button: the empty shield of Arcticons ([Arcticons.shield], CC BY-SA 4.0), drawn with a thicker
+ * line to match the eye beside it. Our earlier shield is kept in
+ * art/shield-backup-v1.
+ */
 @Composable
-private fun StarGlyph(filled: Boolean, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+private fun ShieldGlyph(color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, count: String = "") {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val shield = rememberArcticon(Arcticons.shield)
     androidx.compose.foundation.Canvas(modifier) {
-        val c = center
-        val outer = size.minDimension / 2f
-        val inner = outer * 0.42f
-        val path = androidx.compose.ui.graphics.Path()
-        for (i in 0 until 10) {
-            val r = if (i % 2 == 0) outer else inner
-            val angle = Math.toRadians(-90.0 + i * 36.0)
-            val x = c.x + (r * Math.cos(angle)).toFloat()
-            val y = c.y + (r * Math.sin(angle)).toFloat()
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        path.close()
-        if (filled) {
-            drawPath(path, color)
-        } else {
-            drawPath(
-                path,
-                color,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                    width = 2.dp.toPx(),
-                    join = androidx.compose.ui.graphics.StrokeJoin.Round,
+        val w = size.width
+        val h = size.height
+        // A line of 3.8 grid units is 8 % of the width, like the eye.
+        drawArcticon(shield, color, line = 3.8f)
+        // The count of blocked requests, inside the shield. Sized in dp, not sp, so a large system
+        // font cannot push it over the outline; shrunk until it fits the inner width.
+        if (count.isNotEmpty()) {
+            val room = w * 0.5f
+            var px = h * 0.40f
+            var layout = measurer.measure(count, shieldCountStyle(color, px.toSp()))
+            while (layout.size.width > room && px > h * 0.2f) {
+                px *= 0.9f
+                layout = measurer.measure(count, shieldCountStyle(color, px.toSp()))
+            }
+            drawText(
+                layout,
+                topLeft = androidx.compose.ui.geometry.Offset(
+                    (w - layout.size.width) / 2f,
+                    h * 0.49f - layout.size.height / 2f,
                 ),
             )
         }
     }
 }
 
-/** A shield outline with a tick-less body: uBlock Origin's button. Drawn here, no icon library needed. */
-@Composable
-private fun ShieldGlyph(color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val path = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.5f, h * 0.04f)
-            lineTo(w * 0.92f, h * 0.2f)
-            lineTo(w * 0.92f, h * 0.52f)
-            cubicTo(w * 0.92f, h * 0.76f, w * 0.7f, h * 0.9f, w * 0.5f, h * 0.98f)
-            cubicTo(w * 0.3f, h * 0.9f, w * 0.08f, h * 0.76f, w * 0.08f, h * 0.52f)
-            lineTo(w * 0.08f, h * 0.2f)
-            close()
-        }
-        drawPath(path, color)
-    }
-}
+private fun shieldCountStyle(color: androidx.compose.ui.graphics.Color, size: androidx.compose.ui.unit.TextUnit) =
+    androidx.compose.ui.text.TextStyle(
+        color = color,
+        fontSize = size,
+        lineHeight = size,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+            alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+            trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+        ),
+    )
 
-/** A ghost: the private tabs button. Drawn here, no icon library needed. */
+/**
+ * A ghost: the private tabs button. Arcticons' ghost ([Arcticons.ghost], CC BY-SA 4.0), with a thicker line. Our
+ * earlier filled ghost is kept in art/ghost-backup-v1.
+ */
 @Composable
 private fun GhostGlyph(color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Canvas(
-        modifier.graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen),
-    ) {
-        val w = size.width
-        val h = size.height
-        val body = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.14f, h * 0.45f)
-            arcTo(androidx.compose.ui.geometry.Rect(w * 0.14f, h * 0.06f, w * 0.86f, h * 0.84f), 180f, 180f, false)
-            lineTo(w * 0.86f, h * 0.94f)
-            lineTo(w * 0.70f, h * 0.82f)
-            lineTo(w * 0.50f, h * 0.94f)
-            lineTo(w * 0.30f, h * 0.82f)
-            lineTo(w * 0.14f, h * 0.94f)
-            close()
-        }
-        drawPath(body, color)
-        // Eyes cut out of the body.
-        for (x in listOf(0.38f, 0.62f)) {
-            drawCircle(
-                androidx.compose.ui.graphics.Color.Transparent,
-                radius = w * 0.07f,
-                center = androidx.compose.ui.geometry.Offset(w * x, h * 0.40f),
-                blendMode = androidx.compose.ui.graphics.BlendMode.Clear,
-            )
-        }
-    }
+    ArcticonGlyph(Arcticons.ghost, color, modifier, line = 3.2f)
 }
 
 /**
- * The engine's own icon, fetched from its site like any favicon: the logo is not ours to ship. Until it is there
- * (or offline), a round badge with the engine's initial.
+ * The engine's mark, as an Arcticons line icon (CC BY-SA 4.0; the logo itself remains the engine's trademark).
+ * Drawn here, so nothing is fetched. The favicon version is kept in art/engine-badge-backup-v1.
  */
 @Composable
-private fun EngineGlyph(engine: SearchEngine, favicons: FaviconStore) {
-    // The same request for every user of an engine, so it is fine from a private tab too.
-    LaunchedEffect(engine) { favicons.request(engine.homeUrl) }
-    favicons.iconFor(engine.homeUrl)?.let { icon ->
-        Image(bitmap = icon, contentDescription = engine.label, modifier = Modifier.size(24.dp))
-        return
+private fun EngineGlyph(engine: SearchEngine) {
+    val icon = when (engine) {
+        SearchEngine.Google -> Arcticons.google
+        SearchEngine.DuckDuckGo -> Arcticons.duckDuckGo
     }
-    val color = when (engine) {
-        SearchEngine.Google -> Color(0xFF668BA6)
-        SearchEngine.DuckDuckGo -> Color(0xFFAC5E5E)
-    }
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(24.dp).background(color, CircleShape)) {
-        Text(engine.label.first().toString(), color = Color(0xFFE9F1F2), style = MaterialTheme.typography.labelLarge)
-    }
+    // A thinner line than the shield: these marks have more detail.
+    ArcticonGlyph(icon, LocalContentColor.current, Modifier.size(24.dp), line = 2.4f)
 }

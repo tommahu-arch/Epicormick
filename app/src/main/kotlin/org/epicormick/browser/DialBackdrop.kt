@@ -17,16 +17,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -43,7 +38,7 @@ import org.epicormick.browser.bookmarks.FolderIcon
 
 /** What is drawn behind the speed dial. */
 sealed class Backdrop {
-    /** The default: a faint tree, drawn like the app icon. */
+    /** The default: a faint circuit tree. */
     data object Tree : Backdrop()
     data object Plain : Backdrop()
     /** A picture the user imported, stored in the backdrop folder. */
@@ -100,7 +95,7 @@ fun DialBackdropView(background: Color, modifier: Modifier = Modifier) {
     Box(modifier.background(background)) {
         when (backdrop) {
             Backdrop.Plain -> {}
-            Backdrop.Tree -> BackdropTree(dark = background.luminance() < 0.5f, modifier = Modifier.fillMaxSize())
+            Backdrop.Tree -> BackdropTree(dark = background.luminance() < 0.5f, background = background, modifier = Modifier.fillMaxSize())
             is Backdrop.Picture -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 val side = with(LocalDensity.current) { maxOf(maxWidth, maxHeight).toPx() }.toInt().coerceIn(256, 2048)
                 val image by produceState<ImageBitmap?>(null, backdrop, side) {
@@ -116,59 +111,41 @@ fun DialBackdropView(background: Color, modifier: Modifier = Modifier) {
 }
 
 /**
- * The app icon's tree of circuit traces (art/make_icon.py, same coordinates), without its outline and frame, very
- * faint, standing at the bottom of the area. As in the icon, the epicormic shoot is the palest green.
+ * A grown tree (art/backdrop_tree.py, space colonization, fixed seed; data in [BackdropTreeData]): a trunk rising
+ * from the bottom into an elliptic crown, thin traces, a ring at some twig ends, a pale epicormic shoot low on the
+ * trunk. Stretched to fill the whole area; widths and rings follow the smaller scale so they stay thin.
  */
 @Composable
-private fun BackdropTree(dark: Boolean, modifier: Modifier = Modifier) {
-    // Pale greens fade more on a light background: a little more of them there.
-    Canvas(modifier.graphicsLayer { alpha = if (dark) 0.09f else 0.2f }) {
-        // The icon's tree spans about x 190..860, y 170..910 of 1024: fit that to the area, feet on the bottom.
-        val scale = minOf(size.width / 760f, size.height * 0.8f / 760f)
-        val left = (size.width - 1024f * scale) / 2
-        val top = size.height - 930f * scale
-        fun p(x: Float, y: Float) = Offset(left + x * scale, top + y * scale)
-        for (t in TREE) {
-            val color = t.color
-            trace(t.points.map { (x, y) -> p(x, y) }, t.width * scale, color)
-            if (t.node > 0) {
-                val end = p(t.points.last().first, t.points.last().second)
-                val r = t.node * scale
-                // A ring: the icon's node with its hole.
-                drawCircle(color, radius = r * 0.73f, center = end, style = Stroke(width = r * 0.54f))
-            }
+private fun BackdropTree(dark: Boolean, background: Color, modifier: Modifier = Modifier) {
+    // Thin lines fade more on a light background: a little more of them there.
+    Canvas(modifier.graphicsLayer { alpha = if (dark) 0.26f else 0.38f }) {
+        val t = BackdropTreeData
+        val sx = size.width / t.WIDTH
+        val sy = size.height / t.HEIGHT
+        val k = minOf(sx, sy) * 0.5f
+        val minWidth = 1.2f
+        for (i in 0 until t.count) {
+            val p = t.parent(i)
+            if (p < 0) continue
+            drawLine(
+                TREE_COLORS[t.flags(i) and 3],
+                Offset(t.x(p) * sx, t.y(p) * sy),
+                Offset(t.x(i) * sx, t.y(i) * sy),
+                strokeWidth = maxOf(minWidth, t.width(i) / 10f * k),
+                cap = StrokeCap.Round,
+            )
         }
-        for ((x, w, c) in PADS) {
-            val tl = p(x - w / 2, 838f)
-            drawRoundRect(c, tl, Size(w * scale, 68f * scale), CornerRadius(12f * scale))
+        // Rings over the line ends, filled with the background so the line stops at the ring.
+        val r = 6f * k * 2
+        val ring = Stroke(width = maxOf(minWidth, 1.6f * k * 2))
+        for (i in 0 until t.count) {
+            if (t.flags(i) and 4 == 0) continue
+            val c = Offset(t.x(i) * sx, t.y(i) * sy)
+            drawCircle(background, radius = r, center = c)
+            drawCircle(TREE_COLORS[t.flags(i) and 3], radius = r, center = c, style = ring)
         }
     }
 }
 
-private fun DrawScope.trace(points: List<Offset>, width: Float, color: Color) {
-    val path = Path().apply {
-        moveTo(points[0].x, points[0].y)
-        for (pt in points.drop(1)) lineTo(pt.x, pt.y)
-    }
-    drawPath(path, color, style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round))
-}
-
-private class Trace(val color: Color, val width: Float, val points: List<Pair<Float, Float>>, val node: Float)
-
-private val DEEP = Color(0xFF68988C)
-private val MID = Color(0xFF7CAB9C)
-private val LEAF = Color(0xFF9CC8B0)
-private val NEW = Color(0xFFD6ECC4)
-
-// The icon's traces, already lifted by 20 like the icon. Back to front.
-private val TREE = listOf(
-    Trace(DEEP, 56f, listOf(366f to 860f, 366f to 620f, 220f to 474f, 220f to 414f), 62f),
-    Trace(DEEP, 46f, listOf(300f to 554f, 300f to 316f, 254f to 270f), 58f),
-    Trace(MID, 56f, listOf(658f to 860f, 658f to 640f, 820f to 478f, 820f to 450f), 62f),
-    Trace(MID, 46f, listOf(724f to 574f, 724f to 316f, 770f to 270f), 58f),
-    Trace(LEAF, 66f, listOf(512f to 860f, 512f to 400f, 584f to 328f, 584f to 192f), 72f),
-    Trace(LEAF, 50f, listOf(512f to 480f, 416f to 384f, 416f to 220f), 60f),
-    // The epicormic shoot, low on the old wood.
-    Trace(NEW, 46f, listOf(366f to 746f, 260f to 640f, 232f to 640f), 58f),
-)
-private val PADS = listOf(Triple(366f, 76f, DEEP), Triple(512f, 86f, LEAF), Triple(658f, 76f, MID))
+// Light at the centre, deeper outside; the last one is the shoot. The icon's greens.
+private val TREE_COLORS = listOf(Color(0xFF9CC8B0), Color(0xFF7CAB9C), Color(0xFF68988C), Color(0xFFD6ECC4))

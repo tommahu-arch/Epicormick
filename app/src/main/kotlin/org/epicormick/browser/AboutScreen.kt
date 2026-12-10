@@ -91,6 +91,13 @@ fun AboutScreen(engine: EngineInfo, update: EngineUpdateState, onClose: () -> Un
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Text(
+                text = "Some icons come from Arcticons, by the Arcticons team and contributors " +
+                    "(github.com/Arcticons-team/Arcticons), under the Creative Commons Attribution-ShareAlike 4.0 licence " +
+                    "(creativecommons.org/licenses/by-sa/4.0). Icons changed for Epicormick are shared under the same licence.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -101,8 +101,16 @@ data class TabState(
     val pageLanguage: String? = null,
 )
 
-/** A long press on a link: its URL, the text of the link (may be empty) and where on the view it happened. */
-data class LinkPress(val url: String, val x: Int, val y: Int, val text: String = "")
+/**
+ * A long press on a link or a picture, video or sound: the link's URL (empty if it is not a link), the text of the
+ * link (may be empty), where on the view it happened, and the [media] pressed, if any.
+ */
+data class LinkPress(val url: String, val x: Int, val y: Int, val text: String = "", val media: PressedMedia? = null)
+
+/** A picture, video or sound the user long-pressed: what it is, its address and its alternative text. */
+data class PressedMedia(val kind: MediaKind, val src: String, val alt: String = "")
+
+enum class MediaKind { Image, Video, Audio }
 
 /** Which engine the browser is built on: its [version] (e.g. "161.0") and [buildId] (a yyyyMMddHHmmss stamp). */
 data class EngineInfo(val name: String, val version: String, val buildId: String)
@@ -125,7 +133,7 @@ interface BrowserTab {
     /** Called when the page closes its own window (window.close()). */
     var onCloseRequested: (() -> Unit)?
 
-    /** Called when the user long-presses a link. Positions are in pixels, relative to the tab's view. */
+    /** Called when the user long-presses a link or media. Positions are in pixels, relative to the tab's view. */
     var onLinkLongPress: ((LinkPress) -> Unit)?
 
     /** Called with the selected text when the user picks "Search in new tab" in the selection menu. */

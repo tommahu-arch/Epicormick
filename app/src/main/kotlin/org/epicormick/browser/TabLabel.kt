@@ -6,17 +6,20 @@ package org.epicormick.browser
 
 import java.net.URI
 
-/** What the tree shows for a tab: its title, else the host, else "New tab". */
+/**
+ * What the tree shows for a tab: "Bookmarks" while it shows the speed dial (an empty page: a new tab, or Home),
+ * else its title, else the host. A title kept from the page before the speed dial is ignored.
+ */
 fun tabLabel(info: TabInfo?): String {
-    if (info == null) return NEW_TAB
+    if (info == null) return BOOKMARKS
     if (info.url == SETTINGS_URL) return "Settings"
+    if (info.url.isBlank() || info.url == "about:blank") return BOOKMARKS
     if (info.title.isNotBlank()) return info.title.trim()
     val host = hostOf(info.url)
-    if (host.isNotEmpty()) return host
-    return if (info.url.isBlank() || info.url == "about:blank") NEW_TAB else info.url
+    return host.ifEmpty { info.url }
 }
 
-private const val NEW_TAB = "New tab"
+private const val BOOKMARKS = "Bookmarks"
 
 private fun hostOf(url: String): String =
     try {
