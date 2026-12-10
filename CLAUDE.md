@@ -497,6 +497,10 @@ Thomas confirmed on the tablet (2026-12-10): everything in it works.
 **v0.0.18 published (2026-12-10)**, on Thomas's go-ahead, before any hand test: bookmark ribbon as titles with icons
 (accent colour and underline for the open folder), folder icons from PNG/SVG files and installed icon packs.
 
+**v0.0.19 published (2026-12-10)**, on Thomas's go-ahead: bookmarks backdrop (faint icon tree, or a PNG/SVG picture,
+or none, by long press on empty space). Thomas confirmed it works on the tablet, after a fix: the first build's
+long-press detector took the bookmarks' taps.
+
 ## To confirm
 
 - All items marked **(proposed)**
