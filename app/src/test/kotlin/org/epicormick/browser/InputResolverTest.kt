@@ -37,4 +37,17 @@ class InputResolverTest {
             resolveInput("what is kotlin. really", SearchEngine.Google),
         )
     }
+
+    @Test fun `shared text opens its first link, else is searched`() {
+        val ddg = SearchEngine.DuckDuckGo
+        assertEquals("https://example.org/a?b=1", sharedTarget("https://example.org/a?b=1", ddg))
+        assertEquals("https://example.org/page", sharedTarget("Read this: https://example.org/page", ddg))
+        assertEquals("https://example.org/page", sharedTarget("A title\nhttps://example.org/page\nshared from an app", ddg))
+        assertEquals("http://example.org/x", sharedTarget("(see http://example.org/x).", ddg))
+        assertEquals("https://example.org/one", sharedTarget("https://example.org/one https://example.org/two", ddg))
+        assertEquals("https://duckduckgo.com/?q=tree+style+tabs", sharedTarget("  tree style   tabs ", ddg))
+        assertEquals("https://duckduckgo.com/?q=https%3A%2F%2F", sharedTarget("https://", ddg))
+        assertEquals(null, sharedTarget("   ", ddg))
+        assertEquals(null, sharedTarget(null, ddg))
+    }
 }

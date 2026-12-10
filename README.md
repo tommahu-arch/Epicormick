@@ -64,7 +64,9 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
   private tabs (ten swatches or any #RRGGBB); "Restore default colours". Text in a coloured bar stays readable.
 - **Fixed**: after Home, the tab kept the name of the page it left, and back and forward could not be reached from
   the address bar. Tabs showing the speed dial are now called "Bookmarks" in the tree.
-- Tried on the tablet: the icons and the Home fix. Not yet tried by hand: the backdrop tree's picture and "none"
+- **Share to Epicormick**: links shared from other apps open in a new tab (the first link in shared text, else a
+  search with the default engine).
+- Tried on the tablet: the icons, the Home fix and sharing. Not yet tried by hand: the backdrop tree's picture and "none"
   choices, most of the colour settings.
 
 ### 0.0.19

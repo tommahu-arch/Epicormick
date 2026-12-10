@@ -39,6 +39,19 @@ fun searchUrl(text: String, engine: SearchEngine): String? {
 
 const val MAX_SEARCH_CHARS = 1000
 
+/**
+ * What to open for text shared by another app: the first http(s) link in it (apps often share "Title https://…"),
+ * else a search for the text. Null if nothing was shared.
+ */
+fun sharedTarget(text: String?, engine: SearchEngine): String? {
+    if (text.isNullOrBlank()) return null
+    val link = Regex("https?://\\S+", RegexOption.IGNORE_CASE).find(text)?.value
+        // Punctuation that ends a sentence or closes a bracket around the link is not part of it.
+        ?.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}', '>', '"', '\'', '\u00bb', '\u201d', '\u2019')
+    if (link != null && link.substringAfter("//").isNotEmpty()) return link
+    return searchUrl(text, engine)
+}
+
 /** What a tab opened by the app itself shows (first start, or after the last tab was closed). */
 enum class StartPage(val label: String) {
     Bookmarks("Bookmarks"),
