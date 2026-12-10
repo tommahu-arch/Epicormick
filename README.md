@@ -14,7 +14,7 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
 - **Site permissions**: location, camera, microphone, autoplay (blocked by default), protected content (DRM) and devices on your network, asked per site and remembered; the eye shows what a site may use (red while it uses the camera, microphone or location). No notifications.
 - **Split view.** Two panes, each with its own pill and address bar. Portrait: horizontal separator; landscape: vertical. Drag the separator, double-tap to reset, long-press for close, swap panes and equal sizes.
 - **Private tabs** behind a fingerprint or screen lock, kept apart from the normal tabs, with no history.
-- **Speed dial, bookmarks and history.** Top-level folders show as titles with icons: the plain folder, a PNG or SVG picture, or an icon from an installed icon pack.
+- **Speed dial, bookmarks and history.** Top-level folders show as titles with icons: the plain folder, a PNG or SVG picture, or an icon from an installed icon pack. Behind them, a faint tree drawn like the app icon, or a picture of your own.
 - **Sync and backup** (optional, off by default): bookmarks shared between devices, and each device's settings and
   user agents backed up with restore points, through Google Drive, pCloud or a folder on the device. Encrypted on the device
   with your password. A forgotten password cannot be recovered.
@@ -50,6 +50,13 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.19
+
+- **Bookmarks backdrop**: a very faint tree, drawn like the app icon, instead of plain black. Long-press empty space
+  among the bookmarks to choose the tree, a PNG or SVG picture of your own (up to 5 MB, darkened so the bookmarks
+  stay readable) or no backdrop. Kept on the device: not synced, not in the settings backup.
+- Tried by hand: bookmarks open again after a fix during testing (the backdrop's long press took their taps).
 
 ### 0.0.18
 
