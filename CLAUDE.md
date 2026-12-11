@@ -535,6 +535,12 @@ colour and the accent. Not yet tried by hand: the backdrop's picture and "none" 
 (`lensUrl`: `lens.google.com/uploadbyurl` with the picture's web address, in a new child tab; greyed out for data:
 and blob: pictures). Tried by Thomas on the tablet.
 
+**v0.0.22 published (2026-12-11)**, on Thomas's go-ahead: Arcticons lock in the address bar (open and in the error
+colour when not secure; the emoji before is in `art/lock-backup-v1`); the site panel saves the certificate
+(`CertificateInfo.pem`) and its chain as PEM through `Downloader.saveGenerated`. GeckoView exposes only the site's
+certificate, so `fetchCertificateChain` makes its own TLS handshake, always refused once the server's certificates
+are recorded (nothing is sent), and Android completes them to a trusted root. Tried by Thomas on the tablet.
+
 ## To confirm
 
 - All items marked **(proposed)**
