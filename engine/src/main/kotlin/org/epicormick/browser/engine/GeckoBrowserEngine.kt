@@ -517,6 +517,7 @@ private fun describe(cert: java.security.cert.X509Certificate): CertificateInfo 
         signatureAlgorithm = cert.sigAlgName,
         publicKey = keyText,
         altNames = names,
+        pem = certificatePem(der),
     )
 }
 

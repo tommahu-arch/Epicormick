@@ -666,6 +666,7 @@ private fun BrowserPane(
             level = appSettings.trackingProtection,
             // Private tabs' data goes when they close; the controls are for classic tabs.
             siteData = if (isPrivate) null else { { SiteDataControls(state.url, onReload = tab::reload) } },
+            onSaveFile = { name, bytes -> downloader.saveGenerated(name, "application/x-pem-file", bytes, isPrivate) },
         ) { siteInfoOpen = false }
     }
     if (coverTracksOpen) CoverTracksDialog(state.url, settingsStore, onReload = tab::reload) { coverTracksOpen = false }
@@ -1474,13 +1475,26 @@ private fun AddressBar(
                     EyeGlyph(eye, MaterialTheme.colorScheme.onSurface, Modifier.size(24.dp))
                 }
             }
-            // The lock (or a warning when the page is not secure): tap for the connection, tracking and certificate.
+            // The lock (Arcticons; open and in the error colour when the page is not secure), with the number of
+            // trackers blocked: tap for the connection, tracking and certificate. The emoji before: art/lock-backup-v1.
             if (siteInfo && !typing) {
-                Text(
-                    text = (if (secure) "🔒" else "⚠") + if (blockedCount > 0) " $blockedCount" else "",
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.clickable(onClick = onSiteInfo).padding(horizontal = 6.dp, vertical = 8.dp),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clickable(onClick = onSiteInfo)
+                        .padding(horizontal = 6.dp, vertical = 8.dp)
+                        .semantics { contentDescription = if (secure) "Secure connection" else "Not secure" },
+                ) {
+                    ArcticonGlyph(
+                        if (secure) Arcticons.lock else Arcticons.unlock,
+                        if (secure) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                        Modifier.size(22.dp),
+                        line = 3.2f,
+                    )
+                    if (blockedCount > 0) {
+                        Text(" $blockedCount", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
             BasicTextField(
                 state = text,

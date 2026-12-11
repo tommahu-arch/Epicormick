@@ -62,7 +62,15 @@ data class CertificateInfo(
     val signatureAlgorithm: String,
     val publicKey: String,
     val altNames: List<String>,
+    /** The certificate itself, PEM encoded (for saving it). */
+    val pem: String = "",
 )
+
+/** [der] (an encoded certificate) as PEM: Base64 in lines of 64 characters between the BEGIN and END lines. */
+fun certificatePem(der: ByteArray): String =
+    "-----BEGIN CERTIFICATE-----\n" +
+        java.util.Base64.getEncoder().encodeToString(der).chunked(64).joinToString("\n") +
+        "\n-----END CERTIFICATE-----\n"
 
 /** Result of a find in page: the [current] match (1-based, 0 if none) out of [total]. */
 data class FindResult(val current: Int, val total: Int)
