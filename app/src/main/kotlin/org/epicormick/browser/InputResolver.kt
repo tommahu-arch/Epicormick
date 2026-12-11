@@ -40,6 +40,16 @@ fun searchUrl(text: String, engine: SearchEngine): String? {
 const val MAX_SEARCH_CHARS = 1000
 
 /**
+ * Google Lens for the picture at [imageUrl] (http or https: Google fetches it itself, nothing is uploaded from the
+ * device). Null for any other address (data:, blob:), which Google could not reach.
+ */
+fun lensUrl(imageUrl: String): String? {
+    if (!imageUrl.startsWith("https://", true) && !imageUrl.startsWith("http://", true)) return null
+    if (imageUrl.substringAfter("//").isEmpty()) return null
+    return "https://lens.google.com/uploadbyurl?url=" + URLEncoder.encode(imageUrl, "UTF-8")
+}
+
+/**
  * What to open for text shared by another app: the first http(s) link in it (apps often share "Title https://…"),
  * else a search for the text. Null if nothing was shared.
  */
