@@ -50,4 +50,14 @@ class InputResolverTest {
         assertEquals(null, sharedTarget("   ", ddg))
         assertEquals(null, sharedTarget(null, ddg))
     }
+
+    @Test fun `Google Lens gets the picture's web address, encoded`() {
+        assertEquals(
+            "https://lens.google.com/uploadbyurl?url=https%3A%2F%2Fexample.org%2Fa+b.png%3Fw%3D600%26h%3D400",
+            lensUrl("https://example.org/a b.png?w=600&h=400"),
+        )
+        assertEquals(null, lensUrl("data:image/png;base64,iVBORw0K"))
+        assertEquals(null, lensUrl("blob:https://example.org/1234"))
+        assertEquals(null, lensUrl("https://"))
+    }
 }

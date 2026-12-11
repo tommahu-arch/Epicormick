@@ -912,6 +912,7 @@ private fun BrowserPane(
                         }
                     },
                     onOpenMedia = { src -> manager.newChild(uri = src) },
+                    onLens = { src -> lensUrl(src)?.let { manager.newChild(uri = it) } },
                     onSaveMedia = { src ->
                         if (downloader.saveLink(src, isPrivate, state.url.takeIf { it.startsWith("http") }) != null) {
                             android.widget.Toast.makeText(appContext, "Downloading\u2026 see Downloads in the menu", android.widget.Toast.LENGTH_SHORT).show()
@@ -1034,6 +1035,7 @@ private fun LinkMenu(
     onSaveMedia: (String) -> Unit,
     onCopyImage: (String) -> Unit,
     onShareImage: (String) -> Unit,
+    onLens: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1066,6 +1068,13 @@ private fun LinkMenu(
                 onClick = { copyToClipboard(context, "$noun address", media.src); onDismiss() },
             )
             if (isImage) {
+                // Google fetches the picture from its address, so only a web address will do.
+                DropdownMenuItem(
+                    text = { Text("Search with Google Lens") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    enabled = lensUrl(media.src) != null,
+                    onClick = { onLens(media.src); onDismiss() },
+                )
                 DropdownMenuItem(text = { Text("Share image") }, leadingIcon = { shareIcon() }, enabled = usable, onClick = { onShareImage(media.src); onDismiss() })
             } else {
                 DropdownMenuItem(text = { Text("Share $noun address") }, leadingIcon = { shareIcon() }, enabled = web, onClick = { shareText(context, media.src); onDismiss() })

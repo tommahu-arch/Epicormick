@@ -51,6 +51,11 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.21
+
+- **Search with Google Lens**: long-press a picture to look it up in Google Lens, in a new tab. Google fetches the
+  picture from its web address (pictures built into the page cannot be searched). Tried on the tablet.
+
 ### 0.0.20
 
 - **New bookmarks backdrop tree**: instead of the faded copy of the icon, a tree that fills the whole area. Its trunk
