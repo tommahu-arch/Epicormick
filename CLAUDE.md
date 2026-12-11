@@ -531,6 +531,10 @@ forward in the address popup there), share to Epicormick (`ACTION_SEND` text), l
 and sounds with icons. Tried by Thomas on the tablet: the icons, the Home fix, sharing, the long-press menu, a bar
 colour and the accent. Not yet tried by hand: the backdrop's picture and "none" choices, the rest of Colours.
 
+**v0.0.21 published (2026-12-11)**, on Thomas's go-ahead: "Search with Google Lens" in a picture's long-press menu
+(`lensUrl`: `lens.google.com/uploadbyurl` with the picture's web address, in a new child tab; greyed out for data:
+and blob: pictures). Tried by Thomas on the tablet.
+
 ## To confirm
 
 - All items marked **(proposed)**
