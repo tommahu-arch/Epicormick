@@ -51,7 +51,7 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
-### 0.0.22 (not released yet)
+### 0.0.22
 
 - **Lock icon from Arcticons**: a closed padlock for a secure page, an open red one for a page that is not, instead
   of the emoji.
