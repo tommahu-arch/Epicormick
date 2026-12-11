@@ -27,3 +27,5 @@ line icons at 24 dp. That adaptation is CC BY-SA 4.0 too.
 - `books.svg` (`icons/white/`): the reader view button (address bar, and the address popup on a phone), line 3.2;
   accent-coloured while reader view is on. Our earlier open book is in `art/reader-backup-v1` (code only: no
   screenshot was taken of it).
+- `lock.svg`, `unlock.svg` (`icons/white/`): the address bar lock, line 3.2 at 22 dp; the open one, in the error
+  colour, for a page that is not secure. The emoji (🔒, ⚠) before is in `art/lock-backup-v1`.

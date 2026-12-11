@@ -51,6 +51,14 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.22
+
+- **Lock icon from Arcticons**: a closed padlock for a secure page, an open red one for a page that is not, instead
+  of the emoji.
+- **Save the certificate and its chain** from the panel the lock opens, as PEM files in the download folder. For the
+  chain, Epicormick connects to the site once more (handshake only, nothing is sent) and Android completes it up to
+  its trusted root. Tried on the tablet.
+
 ### 0.0.21
 
 - **Search with Google Lens**: long-press a picture to look it up in Google Lens, in a new tab. Google fetches the

@@ -191,6 +191,23 @@ class Downloader(
         }
     }
 
+    /**
+     * Saves a file the app made itself (a certificate, for one) like a download: in the download folder, listed
+     * in Downloads. Returns the download's id.
+     */
+    fun saveGenerated(name: String, mimeType: String, bytes: ByteArray, private: Boolean): String {
+        val headers = mapOf(
+            "Content-Type" to mimeType,
+            "Content-Length" to bytes.size.toString(),
+            "Content-Disposition" to "attachment; filename=\"" + name.replace("\"", "") + "\"",
+        )
+        // No address: such a file cannot be fetched again, so a retry does nothing.
+        val request = DownloadRequest("", headers, java.io.ByteArrayInputStream(bytes), private)
+        val id = begin(name, "", mimeType, bytes.size.toLong(), private)
+        run(id, request)
+        return id
+    }
+
     /** Tries a failed or cancelled download again, as a new entry. */
     fun retry(id: String) {
         val old = _log.value[id] ?: return
