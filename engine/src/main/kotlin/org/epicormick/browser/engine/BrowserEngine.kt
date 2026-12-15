@@ -89,6 +89,8 @@ data class TabState(
     val url: String = "",
     val title: String = "",
     val loading: Boolean = false,
+    /** The address did not load and an error page shows in its place. */
+    val loadFailed: Boolean = false,
     /** 0..100 while [loading]. */
     val progress: Int = 0,
     val canGoBack: Boolean = false,
@@ -283,6 +285,12 @@ interface BrowserEngine {
 
     /** Text size on web pages in percent, or null to follow Android's font size. */
     fun setTextSize(percent: Int?) {}
+
+    /**
+     * The colours (ARGB) of selected text in web pages; a page with a selection style of its own keeps it. [handle]
+     * is the engine's accent: the selection handles, and also form controls of pages that pick no colour.
+     */
+    fun setSelectionColors(background: Int, text: Int, handle: Int, onHandle: Int) {}
 
     /** The engine's name, version and build stamp, for the About page. */
     val info: EngineInfo get() = EngineInfo("unknown", "", "")

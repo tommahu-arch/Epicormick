@@ -160,12 +160,12 @@ fun BrowserScreen(
     }
 }
 
-/** The light or dark scheme, with the user's [accent] (ARGB) if there is one. */
+/** The light or dark scheme with the user's [accent] (ARGB), or the app's own. */
 private fun appColorScheme(dark: Boolean, accent: Int?): androidx.compose.material3.ColorScheme {
     val base = if (dark) darkColorScheme() else lightColorScheme()
-    if (accent == null) return base
-    val color = Color(accent)
-    return base.copy(primary = color, onPrimary = contentOn(accent), surfaceTint = color)
+    val argb = accent ?: AppColors.DEFAULT_ACCENT
+    val color = Color(argb)
+    return base.copy(primary = color, onPrimary = contentOn(argb), surfaceTint = color)
 }
 
 /** Near-black or near-white, whichever reads better on [color] (ARGB). */
@@ -183,11 +183,8 @@ private class BarColors(val background: Color, val content: Color, val scheme: a
 @Composable
 private fun barColors(isPrivate: Boolean): BarColors {
     val base = MaterialTheme.colorScheme
-    val choice = LocalBarColors.current.let { if (isPrivate) it.private else it.standard }
-    if (choice == null) {
-        val background = if (isPrivate) base.tertiaryContainer else base.surface
-        return BarColors(background, androidx.compose.material3.contentColorFor(background), base)
-    }
+    val chosen = LocalBarColors.current.let { if (isPrivate) it.private else it.standard }
+    val choice = chosen ?: if (isPrivate) AppColors.DEFAULT_PRIVATE_BAR else AppColors.DEFAULT_BAR
     val background = Color(choice)
     val content = contentOn(choice)
     return BarColors(
@@ -1004,7 +1001,7 @@ private fun BrowserPane(
                             manager.select(id)
                         }
                     },
-                    modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 4.dp),
+                    modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 4.dp, bottom = 8.dp),
                 )
             }
             tabs.undo?.let { notice ->

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoPreferenceController
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
@@ -19,18 +20,45 @@ import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.TranslationsController.SessionTranslation
 import org.mozilla.geckoview.WebRequest
 import org.mozilla.geckoview.WebResponse
 
 /** GeckoView backed engine. Create one per process, from the Application. */
 class GeckoBrowserEngine(context: Context) : BrowserEngine {
-    private val runtime: GeckoRuntime = GeckoRuntime.create(context.applicationContext)
+    private val appContext = context.applicationContext
+
+    /** Whether Android has a network that reaches the internet; true if it cannot tell. */
+    private fun online(): Boolean = runCatching {
+        val manager = appContext.getSystemService(android.net.ConnectivityManager::class.java)
+        manager.getNetworkCapabilities(manager.activeNetwork)
+            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(true)
+
+    private val runtime: GeckoRuntime = GeckoRuntime.create(appContext)
 
     init {
         installPasskeyFix(runtime)
         // Pinch zoom works on every page, also those that ask the browser to forbid it.
         runtime.settings.setForceUserScalableEnabled(true)
+    }
+
+    // GeckoView marks its preference API experimental: check this still works after an engine update.
+    @android.annotation.SuppressLint("UnsafeOptInUsageError")
+    override fun setSelectionColors(background: Int, text: Int, handle: Int, onHandle: Int) {
+        // The handles are Gecko's images, filled with the CSS AccentColor.
+        val colors = listOf(
+            "ui.highlight" to background,
+            "ui.highlighttext" to text,
+            "ui.accentcolor" to handle,
+            "ui.accentcolortext" to onHandle,
+        )
+        for ((name, color) in colors) {
+            val value = "#%06X".format(color and 0xFFFFFF)
+            GeckoPreferenceController.setGeckoPref(name, value, GeckoPreferenceController.PREF_BRANCH_USER)
+                .accept({}, { android.util.Log.w("Epicormick", "Could not set $name", it) })
+        }
     }
 
     override fun setTextSize(percent: Int?) {
@@ -45,7 +73,7 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
 
     override val info: EngineInfo by lazy {
         // Not from the user agent: that leaves out the point release ("161.0" for 161.0.1).
-        EngineInfo("Gecko (Firefox)", org.mozilla.geckoview.BuildConfig.MOZ_APP_VERSION, org.mozilla.geckoview.BuildConfig.MOZ_APP_BUILDID)
+        EngineInfo("Gecko (Firefox)", geckoConstant("MOZ_APP_VERSION"), geckoConstant("MOZ_APP_BUILDID"))
     }
 
     override fun setTrackingProtection(level: TrackingProtection) {
@@ -137,7 +165,7 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
     }
 
     override fun createTab(initialUri: String?, private: Boolean, userAgent: UserAgentSpec, popup: Boolean): BrowserTab =
-        GeckoTab(runtime, blocker, readerExtension, initialUri, private, userAgent, popup, { userAgentRule }, { permissionPolicy }, { androidPermissions })
+        GeckoTab(runtime, blocker, readerExtension, initialUri, private, userAgent, popup, { userAgentRule }, { permissionPolicy }, { androidPermissions }, ::online)
 }
 
 internal class GeckoTab(
@@ -151,6 +179,7 @@ internal class GeckoTab(
     private val rule: () -> ((String) -> UserAgentSpec?)?,
     permissionPolicy: () -> PermissionPolicy?,
     androidPermissions: () -> AndroidPermissionRequester?,
+    private val online: () -> Boolean,
 ) : BrowserTab {
     internal val session = GeckoSession(
         GeckoSessionSettings.Builder()
@@ -166,6 +195,29 @@ internal class GeckoTab(
     // The last URL the page actually committed to. onPageStart shows the pending URL in the state;
     // if the load ends without committing (stopped, failed), we go back to this one.
     private var committedUrl = ""
+
+    /** The error page last handed to the engine (a data: address). */
+    private var errorPageUri: String? = null
+
+    private fun loadErrorOf(error: WebRequestError): LoadError {
+        val found = when (error.code) {
+            WebRequestError.ERROR_OFFLINE -> LoadError.Offline
+            WebRequestError.ERROR_UNKNOWN_HOST -> LoadError.UnknownHost
+            WebRequestError.ERROR_CONNECTION_REFUSED -> LoadError.Refused
+            WebRequestError.ERROR_NET_TIMEOUT -> LoadError.TimedOut
+            WebRequestError.ERROR_NET_INTERRUPT, WebRequestError.ERROR_NET_RESET -> LoadError.Interrupted
+            WebRequestError.ERROR_SECURITY_BAD_CERT, WebRequestError.ERROR_BAD_HSTS_CERT -> LoadError.Certificate
+            WebRequestError.ERROR_SECURITY_SSL -> LoadError.Secure
+            WebRequestError.ERROR_PROXY_CONNECTION_REFUSED, WebRequestError.ERROR_UNKNOWN_PROXY_HOST -> LoadError.Proxy
+            WebRequestError.ERROR_REDIRECT_LOOP -> LoadError.RedirectLoop
+            WebRequestError.ERROR_MALFORMED_URI, WebRequestError.ERROR_UNKNOWN_PROTOCOL -> LoadError.BadAddress
+            else -> if (error.category == WebRequestError.ERROR_CATEGORY_SAFEBROWSING) LoadError.Unsafe else LoadError.Other
+        }
+        // Without a network the engine mostly reports an unknown address: say what is really wrong.
+        val network = found == LoadError.UnknownHost || found == LoadError.Interrupted ||
+            found == LoadError.TimedOut || found == LoadError.Other
+        return if (network && !online()) LoadError.Offline else found
+    }
     private var attachedView: GeckoView? = null
 
     override var onNewWindow: ((String) -> BrowserTab?)? = null
@@ -224,7 +276,8 @@ internal class GeckoTab(
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 permissions.pageStarted()
-                _state.update { it.copy(loading = true, progress = 0, url = url, blocked = emptyMap(), translation = TranslationStatus.Idle, pageLanguage = null) }
+                val error = url == errorPageUri
+                _state.update { it.copy(loading = true, loadFailed = error, progress = 0, url = if (error) committedUrl else url, blocked = emptyMap(), translation = TranslationStatus.Idle, pageLanguage = null) }
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
@@ -261,7 +314,10 @@ internal class GeckoTab(
                 perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
                 hasUserGesture: Boolean,
             ) {
-                committedUrl = url.orEmpty()
+                // The error page stands for the address that failed.
+                val error = url != null && url == errorPageUri
+                if (!error) committedUrl = url.orEmpty()
+                _state.update { it.copy(loadFailed = error) }
                 prompts.pageChanged()
                 permissions.forgetSaved(perms)
                 // An empty page has no <title>, so no title change follows: drop the last page's title, which
@@ -272,6 +328,16 @@ internal class GeckoTab(
                     apply(spec)
                     session.reload()
                 }
+            }
+
+            override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String> {
+                val failed = uri.orEmpty()
+                val page = ErrorPage.html(loadErrorOf(error), failed).toByteArray()
+                val data = "data:text/html;charset=utf-8;base64," + java.util.Base64.getEncoder().encodeToString(page)
+                errorPageUri = data
+                committedUrl = failed
+                _state.update { it.copy(url = failed, loadFailed = true) }
+                return GeckoResult.fromValue(data)
             }
 
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
@@ -524,3 +590,10 @@ private fun describe(cert: java.security.cert.X509Certificate): CertificateInfo 
 /** Cookies, site storage and HTTP sign-ins: what signs the user out of a site. */
 private const val SIGN_OUT_FLAGS = StorageController.ClearFlags.COOKIES or
     StorageController.ClearFlags.DOM_STORAGES or StorageController.ClearFlags.AUTH_SESSIONS
+
+/**
+ * A constant of GeckoView's BuildConfig, read while running. Named directly it is copied into our classes when
+ * they compile, and an incremental build after an engine update can keep the old value (0.0.23 test build).
+ */
+private fun geckoConstant(name: String): String =
+    org.mozilla.geckoview.BuildConfig::class.java.getField(name).get(null) as String

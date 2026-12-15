@@ -28,8 +28,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -57,14 +54,11 @@ fun ColorSettings(settings: AppSettings, store: SettingsStore) {
             Text(mode.label)
         }
     }
-    // The defaults of the theme in use, before the user's colours.
-    val base = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) darkColorScheme() else lightColorScheme()
-
     ColorChoice(
         title = "Accent",
         description = "Section titles, switches, the open bookmark folder, the uBlock shield and other highlights.",
         value = settings.accentColor,
-        default = base.primary,
+        default = Color(AppColors.DEFAULT_ACCENT),
         offered = AppColors.ACCENTS,
         onPick = store::setAccentColor,
     )
@@ -72,7 +66,7 @@ fun ColorSettings(settings: AppSettings, store: SettingsStore) {
         title = "Address bar, standard tabs",
         description = null,
         value = settings.barColor,
-        default = base.surface,
+        default = Color(AppColors.DEFAULT_BAR),
         offered = AppColors.BARS,
         onPick = store::setBarColor,
         sample = true,
@@ -81,7 +75,7 @@ fun ColorSettings(settings: AppSettings, store: SettingsStore) {
         title = "Address bar, private tabs",
         description = "Tells private tabs apart at a glance.",
         value = settings.privateBarColor,
-        default = base.tertiaryContainer,
+        default = Color(AppColors.DEFAULT_PRIVATE_BAR),
         offered = AppColors.BARS,
         onPick = store::setPrivateBarColor,
         sample = true,

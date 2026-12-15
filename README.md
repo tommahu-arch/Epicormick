@@ -51,6 +51,19 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.23
+
+- GeckoView updated to Firefox 162.0.1.
+- **Error pages**: a page that does not load now says why (no internet, address not found, connection refused, timed
+  out, certificate not trusted and so on), with "Try again". Before, nothing was shown.
+- **Selected text in web pages** is highlighted in the same shade as in the address bar, and the handles take the
+  accent colour, so the selection shows on dark pages. Form controls of pages that pick no colour take it too.
+- **Tab tree**: no more fixed height; it grows with the tabs down to the bottom of the screen.
+- **New default colours**: accent `#6BA57E`, address bar `#424F52`, private tabs `#75484A`, in light and dark.
+  Colours you have chosen stay.
+
+Error pages, selection colours and the taller tab tree were built and unit tested but not yet confirmed by hand.
+
 ### 0.0.22
 
 - **Lock icon from Arcticons**: a closed padlock for a secure page, an open red one for a page that is not, instead
