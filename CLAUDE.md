@@ -100,13 +100,25 @@ restores the default colours. Added on inference **(proposed)**: light/dark (fol
 system bar icons follow it) and the address bar colour of standard tabs.
 
 - Each colour: Default, ten swatches (`AppColors`, the icon's greens first), or Custom… (#RRGGBB). Stored as
-  `#RRGGBB`; null means the theme's default (accent: Material primary; standard bar: surface; private bar:
-  tertiaryContainer).
+  `#RRGGBB`; null means the app's default, the same in light and dark (Thomas, 2026-12-15): accent `#6BA57E`,
+  standard bar `#424F52`, private bar `#75484A`.
 - Text and icons on a chosen colour turn near-black or near-white, whichever has the higher WCAG contrast
   (`AppColors.wantsDarkContent`, unit tested); in a coloured address bar this replaces onSurface.
 - "Restore default colours" resets the accent and both bars; light/dark stays.
 - Backed up with settings and restored on any device **(proposed)**.
 - One accent for both light and dark **(proposed)**: a pale accent reads poorly on the light theme.
+
+Selected text in web pages (Thomas, 2026-12-15: the highlight was hard to see on dark pages, and should look like
+the address bar's; built, not yet confirmed): the accent at 40 % over the standard bar colour as one opaque colour
+(`AppColors.selection`, unit tested; `#527164` by default), with near-white or near-black text, set through the Gecko
+prefs `ui.highlight` and `ui.highlighttext` (`GeckoPreferenceController`, experimental API: check after engine
+updates). The teardrop handles are Gecko's images filled with `AccentColor`, so `ui.accentcolor` is set to the accent (this also
+colours page form controls that pick no colour). Do not change the address bar.
+
+Error pages (Thomas, 2026-12-15: no warning without internet; built, not yet tried): `onLoadError` answers with a
+`data:` page (`ErrorPage`, engine module) naming the failure, with "Try again". "No internet" is told from an unknown
+address by asking Android for a network. The bar keeps the failed address; failed loads are not recorded in history.
+No way past a certificate error **(proposed)**.
 
 ### Speed dial (bookmarks)
 
@@ -540,6 +552,12 @@ colour when not secure; the emoji before is in `art/lock-backup-v1`); the site p
 (`CertificateInfo.pem`) and its chain as PEM through `Downloader.saveGenerated`. GeckoView exposes only the site's
 certificate, so `fetchCertificateChain` makes its own TLS handshake, always refused once the server's certificates
 are recorded (nothing is sent), and Android completes them to a trusted root. Tried by Thomas on the tablet.
+
+**v0.0.23 published (2026-12-16)**, on Thomas's go-ahead: GeckoView 162.0.1; error pages for failed loads; web page
+selection and handles in the accent colour; tab tree as tall as the screen; new default colours. Not yet confirmed by
+hand: error pages (including "Try again" and Back), selection colours, the tree height. Open: audio or video streams
+sometimes stall and do not resume (Thomas, 2026-12-15; not reproduced; the app has no media session or background
+playback service).
 
 ## To confirm
 

@@ -13,8 +13,12 @@ enum class ThemeMode(val label: String) {
     Dark("Dark"),
 }
 
-/** Colours the user picks, kept as opaque ARGB ints; null everywhere means "the app's default". */
+/** Colours the user picks, kept as opaque ARGB ints; a null setting means "the app's default", below. */
 object AppColors {
+    val DEFAULT_ACCENT: Int = 0xFF6BA57E.toInt()
+    val DEFAULT_BAR: Int = 0xFF424F52.toInt()
+    val DEFAULT_PRIVATE_BAR: Int = 0xFF75484A.toInt()
+
     /** Offered for the accent: the greens of the app's icon, then a few clear hues. */
     val ACCENTS: List<Int> = listOf(
         0xFF9CC8B0, 0xFF68988C, 0xFFD6ECC4, 0xFF8AB4F8, 0xFF4DB6AC,
@@ -26,6 +30,15 @@ object AppColors {
         0xFF424F52, 0xFF263238, 0xFF1F3A3D, 0xFF2E3B2F, 0xFF3B2A4A,
         0xFF4A2333, 0xFF5D4037, 0xFFD6ECC4, 0xFFE8DEF8, 0xFFFFD8E4,
     ).map { it.toInt() }
+
+    /**
+     * The colour selected text has in the address bar ([accent] at 40 % over [bar]), as one opaque colour, so that
+     * web pages can use it whatever their own background is.
+     */
+    fun selection(accent: Int, bar: Int): Int {
+        fun mix(shift: Int) = ((((accent shr shift) and 0xFF) * 2 + ((bar shr shift) and 0xFF) * 3 + 2) / 5) shl shift
+        return 0xFF000000.toInt() or mix(16) or mix(8) or mix(0)
+    }
 
     /** "#RRGGBB" or "RRGGBB", any case, spaces around ignored; null if it is not one. */
     fun parse(text: String?): Int? {

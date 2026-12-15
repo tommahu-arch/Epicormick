@@ -93,6 +93,15 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             app.settings.settings.map { it.textSize }.distinctUntilChanged().collect { app.engine.setTextSize(it) }
         }
+        lifecycleScope.launch {
+            app.settings.settings.map {
+                (it.accentColor ?: AppColors.DEFAULT_ACCENT) to (it.barColor ?: AppColors.DEFAULT_BAR)
+            }.distinctUntilChanged().collect { (accent, bar) ->
+                fun textOn(color: Int) = if (AppColors.wantsDarkContent(color)) 0x1C1B1F else 0xF4EFF4
+                val selection = AppColors.selection(accent, bar)
+                app.engine.setSelectionColors(selection, textOn(selection), accent, textOn(accent))
+            }
+        }
         app.engine.setAndroidPermissionRequester(permissionRequester)
         if (savedInstanceState == null) openLink(intent)
         setContent { CompositionLocalProvider(LocalSitePermissions provides app.sitePermissions, LocalTrackCleaner provides app.trackCleaner, LocalPageTexts provides app.pageTexts, LocalFolderIcons provides app.folderIcons, LocalDialBackdrop provides app.dialBackdrop) { BrowserScreen(

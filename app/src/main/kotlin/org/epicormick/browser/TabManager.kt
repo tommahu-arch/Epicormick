@@ -548,7 +548,7 @@ class TabManager(
 
     /** Tells the history about a page that finished loading, once per address per tab, and about its title. */
     private fun reportVisit(id: String, state: TabState) {
-        if (state.loading || state.url.isEmpty()) return
+        if (state.loading || state.loadFailed || state.url.isEmpty()) return
         if (recordedUrl[id] != state.url) {
             recordedUrl[id] = state.url
             onVisit?.invoke(state.url, state.title)

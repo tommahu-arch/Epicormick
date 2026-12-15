@@ -169,19 +169,19 @@ class SettingsStore(
         _settings.value = _settings.value.copy(theme = mode)
     }
 
-    /** null = the theme's default accent. */
+    /** null = the app's default accent. */
     fun setAccentColor(color: Int?) {
         backing.put(ACCENT_COLOR, color?.let(AppColors::format))
         _settings.value = _settings.value.copy(accentColor = color?.let(::opaque))
     }
 
-    /** null = the theme's surface. */
+    /** null = the app's default. */
     fun setBarColor(color: Int?) {
         backing.put(BAR_COLOR, color?.let(AppColors::format))
         _settings.value = _settings.value.copy(barColor = color?.let(::opaque))
     }
 
-    /** null = the theme's default for private tabs. */
+    /** null = the app's default for private tabs. */
     fun setPrivateBarColor(color: Int?) {
         backing.put(PRIVATE_BAR_COLOR, color?.let(AppColors::format))
         _settings.value = _settings.value.copy(privateBarColor = color?.let(::opaque))
