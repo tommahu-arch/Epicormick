@@ -10,6 +10,7 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.epicormick.browser.engine.BrowserEngine
 import org.epicormick.browser.engine.GeckoBrowserEngine
 import org.epicormick.browser.sync.DriveProvider
@@ -23,6 +24,10 @@ class EpicormickApp : Application() {
             engine.info.version.substringBefore('.').toIntOrNull()?.let { UserAgents.firefoxMajor = it }
             engine.setUserAgentRule { url -> siteAgents.specFor(url) }
             engine.setPermissionPolicy(sitePermissions)
+            // Here, not in onCreate: that also runs in the engine's own child processes.
+            CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+                engine.media.playback.collect { MediaPlaybackService.follow(this@EpicormickApp, it) }
+            }
         }
     }
 

@@ -119,6 +119,8 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
 
     private val blocker = GeckoAdBlocker(runtime)
     private val readerExtension = GeckoReader(runtime)
+    private val geckoMedia = GeckoMedia()
+    override val media: MediaControls get() = geckoMedia
     override val adBlock: AdBlocker get() = blocker
 
     private val executor by lazy { GeckoWebExecutor(runtime) }
@@ -165,7 +167,7 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
     }
 
     override fun createTab(initialUri: String?, private: Boolean, userAgent: UserAgentSpec, popup: Boolean): BrowserTab =
-        GeckoTab(runtime, blocker, readerExtension, initialUri, private, userAgent, popup, { userAgentRule }, { permissionPolicy }, { androidPermissions }, ::online)
+        GeckoTab(runtime, blocker, readerExtension, initialUri, private, userAgent, popup, { userAgentRule }, { permissionPolicy }, { androidPermissions }, ::online, geckoMedia)
 }
 
 internal class GeckoTab(
@@ -180,6 +182,7 @@ internal class GeckoTab(
     permissionPolicy: () -> PermissionPolicy?,
     androidPermissions: () -> AndroidPermissionRequester?,
     private val online: () -> Boolean,
+    private val media: GeckoMedia,
 ) : BrowserTab {
     internal val session = GeckoSession(
         GeckoSessionSettings.Builder()
@@ -363,10 +366,16 @@ internal class GeckoTab(
                 return null
             }
         }
+        media.attach(session, private, { committedUrl }, { _state.value.title })
         session.promptDelegate = prompts
         session.permissionDelegate = permissions
         session.mediaDelegate = permissions
         session.contentDelegate = object : GeckoSession.ContentDelegate {
+            // No content process, no media: the controls must not stay.
+            override fun onCrash(session: GeckoSession) = media.ended(session)
+
+            override fun onKill(session: GeckoSession) = media.ended(session)
+
             override fun onCloseRequest(session: GeckoSession) {
                 onCloseRequested?.invoke()
             }
@@ -519,6 +528,7 @@ internal class GeckoTab(
         attachedView = null
         blocker.detach(this)
         readerExtension.detach(readerTab)
+        media.detach(session)
         session.close()
     }
 }

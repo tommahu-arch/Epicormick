@@ -86,7 +86,7 @@ fun AboutScreen(engine: EngineInfo, update: EngineUpdateState, onClose: () -> Un
             AboutLine("Authors", AUTHORS)
             AboutLine("Licence", "Mozilla Public License 2.0")
             Text(
-                text = "Built on GeckoView (MPL 2.0), AndroidX and Jetpack Compose (Apache 2.0). uBlock Origin (GPL 3.0) is not part of " +
+                text = "Built on GeckoView (MPL 2.0), AndroidX, Jetpack Compose and ZXing (Apache 2.0). uBlock Origin (GPL 3.0) is not part of " +
                     "Epicormick: it is installed separately, from addons.mozilla.org, when you ask for it.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

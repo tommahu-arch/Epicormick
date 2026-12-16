@@ -9,7 +9,7 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
 ## Features
 
 - **Tree tabs.** A tab opened from another becomes its child. Fold and unfold branches, drag to restructure, lock a tab or a branch, close a tab / a branch / all other branches, undo for every close, recently closed tabs. A magnifier at the top of the tree finds tabs by title, address or the text of their page, loaded or not.
-- **Islands.** A pill (tab count, new tab, private mode, home, menu) and an address bar with the search engine, uBlock Origin shield, site permissions eye, connection lock, reader view, bookmark, copy-address and share buttons. Tapping the address shows back, reload and forward under it.
+- **Islands.** A pill (tab count, new tab, private mode, home, menu) and an address bar with the search engine, uBlock Origin shield, site permissions eye, connection lock, reader view, bookmark, copy-address, share and QR code buttons. Audio and video keep playing with the app out of sight, with media controls in the notifications. Tapping the address shows back, reload and forward under it.
 - **Reader view**: the article alone, with text size, theme (auto, light, sepia, dark) and font, using Mozilla's Readability.
 - **Site permissions**: location, camera, microphone, autoplay (blocked by default), protected content (DRM) and devices on your network, asked per site and remembered; the eye shows what a site may use (red while it uses the camera, microphone or location). No notifications.
 - **Split view.** Two panes, each with its own pill and address bar. Portrait: horizontal separator; landscape: vertical. Drag the separator, double-tap to reset, long-press for close, swap panes and equal sizes.
@@ -50,6 +50,18 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.24
+
+- **Audio and video keep playing in the background.** Android cuts an app off from the network about a minute after
+  it leaves the screen, which stalled streams for good. While a page plays, Epicormick now runs a media playback
+  service, with a notification to pause and play (private tabs show "Media playing" only). It stays for 10 minutes
+  after a pause; closing the app pauses. Two new permissions, both granted without asking: foreground service, and
+  foreground service for media playback.
+- **QR code** of the page's address, from a button after share, to open it on another device.
+
+Built and unit tested; not yet confirmed by hand: playback with the app out of sight or the screen off, and scanning
+the code.
 
 ### 0.0.23
 

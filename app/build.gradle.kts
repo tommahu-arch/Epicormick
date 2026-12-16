@@ -31,8 +31,8 @@ android {
         applicationId = "org.epicormick.browser"
         minSdk = 29
         targetSdk = 36
-        versionCode = 23
-        versionName = "0.0.23"
+        versionCode = 24
+        versionName = "0.0.24"
         // Tablet only (CLAUDE.md); GeckoView is the arm64-v8a artifact.
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -87,6 +87,7 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.play.services.auth) // Google Drive sign-in
     implementation(libs.androidsvg) // imported SVG folder icons
+    implementation(libs.zxing.core) // QR code of the address (encoder only, no camera)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
