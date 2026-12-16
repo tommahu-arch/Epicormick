@@ -738,6 +738,10 @@ private fun BrowserPane(
         )
     }
     val share: () -> Unit = { shareText(appContext, state.url, state.title) }
+    // The address as it was when the button was tapped.
+    var qrUrl by remember { mutableStateOf<String?>(null) }
+    qrUrl?.let { QrDialog(it) { qrUrl = null } }
+    val showQr: () -> Unit = { qrUrl = state.url }
     val copyUrl: () -> Unit = {
         copyToClipboard(appContext, "address", state.url)
         // From Android 13 the system shows what was copied.
@@ -775,6 +779,7 @@ private fun BrowserPane(
             canBookmark = !blank,
             compact = compact,
             onShare = share,
+            onQr = showQr,
             onCopyUrl = copyUrl,
             onBookmark = bookmarkPage,
             onFocus = { addressFocused = it },
@@ -978,6 +983,7 @@ private fun BrowserPane(
                     onBookmark = { focusManager.clearFocus(); bookmarkPage() },
                     onCopyUrl = { focusManager.clearFocus(); copyUrl() },
                     onShare = { focusManager.clearFocus(); share() },
+                    onQr = { focusManager.clearFocus(); showQr() },
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
                 )
             }
@@ -1389,6 +1395,7 @@ private fun AddressBar(
     canBookmark: Boolean,
     onBookmark: () -> Unit,
     onShare: () -> Unit,
+    onQr: () -> Unit,
     onCopyUrl: () -> Unit,
     focusRequester: FocusRequester,
     onSubmit: (String) -> Unit,
@@ -1536,6 +1543,12 @@ private fun AddressBar(
                     modifier = Modifier.size(24.dp),
                 )
             }
+            if (!compact) IconButton(onClick = onQr, enabled = canBookmark) {
+                QrGlyph(
+                    if (canBookmark) LocalContentColor.current else LocalContentColor.current.copy(alpha = 0.38f),
+                    Modifier.size(24.dp).semantics { contentDescription = "QR code" },
+                )
+            }
         }
         }
     }
@@ -1560,6 +1573,7 @@ private fun AddressActions(
     onBookmark: () -> Unit,
     onCopyUrl: () -> Unit,
     onShare: () -> Unit,
+    onQr: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp, shadowElevation = 8.dp, modifier = modifier) {
@@ -1600,6 +1614,9 @@ private fun AddressActions(
             IconButton(onClick = onCopyUrl) { LinkIcon(modifier = Modifier.semantics { contentDescription = "Copy address" }) }
             IconButton(onClick = onShare) {
                 ShareGlyph(color = LocalContentColor.current, modifier = Modifier.size(24.dp).semantics { contentDescription = "Share" })
+            }
+            IconButton(onClick = onQr) {
+                QrGlyph(LocalContentColor.current, Modifier.size(24.dp).semantics { contentDescription = "QR code" })
             }
         }
     }

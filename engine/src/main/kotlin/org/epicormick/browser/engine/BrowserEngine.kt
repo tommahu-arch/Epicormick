@@ -268,6 +268,9 @@ interface BrowserEngine {
     /** Who asks Android for location, camera and microphone access when a page that was allowed needs it. */
     fun setAndroidPermissionRequester(requester: AndroidPermissionRequester?) {}
 
+    /** The audio and video of all tabs, for Android's media controls. */
+    val media: MediaControls get() = NoMedia
+
     /** Sets the tracking protection level for every tab. Open pages need a reload to feel it. */
     fun setTrackingProtection(level: TrackingProtection) {}
 

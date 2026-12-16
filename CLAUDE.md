@@ -120,6 +120,16 @@ Error pages (Thomas, 2026-12-15: no warning without internet; built, not yet tri
 address by asking Android for a network. The bar keeps the failed address; failed loads are not recorded in history.
 No way past a certificate error **(proposed)**.
 
+Background audio and video (Thomas, 2026-12-16: build it; built, not yet confirmed): Android blocks a background app's
+network after about a minute (seen in `dumpsys netpolicy`, `APP_BACKGROUND`), which stalled streams for good.
+`MediaPlaybackService` (foreground, `mediaPlayback`) runs while a page plays, with a media notification (play,
+pause) fed by GeckoView's media session (`GeckoMedia`; `MediaTracker` and `mediaLines` unit tested). It stays 10
+minutes after a pause **(proposed)**; closing the app or swiping it away pauses. Private tabs show "Media playing"
+only. No audio focus handling, headphone-unplug pause or seek controls **(proposed: later if wanted)**.
+
+QR code (Thomas, 2026-12-16; built, not yet tried): a button after share (our own glyph, `QrGlyph`; Thomas found
+Arcticons `qr.svg` barely recognisable at 24 dp) shows the page address as a QR code, black on white, in a dialog (`QrCode.kt`, ZXing core 3.5.4, Apache-2.0; unit tested by decoding).
+
 ### Speed dial (bookmarks)
 
 Modelled on Vivaldi's Speed Dial: a grid of icons and folders, shown by default in every new tab.
@@ -558,6 +568,9 @@ selection and handles in the accent colour; tab tree as tall as the screen; new 
 hand: error pages (including "Try again" and Back), selection colours, the tree height. Open: audio or video streams
 sometimes stall and do not resume (Thomas, 2026-12-15; not reproduced; the app has no media session or background
 playback service).
+
+**v0.0.24 published (2026-12-16)**, on Thomas's go-ahead: background audio and video (media playback service), QR
+code of the address. Not yet confirmed by hand: playback out of sight and with the screen off, scanning the code.
 
 ## To confirm
 

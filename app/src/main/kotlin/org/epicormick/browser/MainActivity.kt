@@ -54,7 +54,12 @@ class MainActivity : ComponentActivity() {
         permissionResult = null
         (application as EpicormickApp).engine.setAndroidPermissionRequester(null)
         // Leaving the app (Exit, or back from the last tab), not a rotation: clear the sites listed for it.
-        if (isFinishing) (application as EpicormickApp).trackCleaner.clearOnExit()
+        if (isFinishing) {
+            // Closing the app ends the listening too; leaving it for another app does not.
+            (application as EpicormickApp).engine.media.pause()
+            stopService(android.content.Intent(this, MediaPlaybackService::class.java))
+            (application as EpicormickApp).trackCleaner.clearOnExit()
+        }
         super.onDestroy()
     }
 
