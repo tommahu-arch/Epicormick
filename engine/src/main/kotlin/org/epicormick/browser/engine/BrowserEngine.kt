@@ -250,9 +250,16 @@ interface BrowserEngine {
 
     /**
      * Fetches [url] the way a tab would (same cookies; a [private] fetch shares none with classic tabs) and
-     * hands back the response as a download. [onResult] is called on the main thread.
+     * hands back the response as a download. [headers] are added to the request (a `Range`, for resuming).
+     * [onResult] is called on the main thread.
      */
-    fun fetch(url: String, private: Boolean, referrer: String?, onResult: (Result<DownloadRequest>) -> Unit) {
+    fun fetch(
+        url: String,
+        private: Boolean,
+        referrer: String?,
+        headers: Map<String, String> = emptyMap(),
+        onResult: (Result<DownloadRequest>) -> Unit,
+    ) {
         onResult(Result.failure(UnsupportedOperationException("fetching is not supported")))
     }
 

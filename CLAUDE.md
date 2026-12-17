@@ -572,6 +572,27 @@ playback service).
 **v0.0.24 published (2026-12-16)**, on Thomas's go-ahead: background audio and video (media playback service), QR
 code of the address. Not yet confirmed by hand: playback out of sight and with the screen off, scanning the code.
 
+**0.0.25 (test build, not published; tried by Thomas on the tablet 2026-12-17: a CachyOS ISO downloaded, SHA-256
+matched)**: downloads fail when the stream ends before `Content-Length` (not checked when `Content-Encoding` is set);
+`DownloadService` (foreground, `dataSync`) keeps the network while a download runs, with a progress notification and
+Cancel (`downloadLines` unit tested; private downloads name nothing). Not checked: that it survives the screen off for
+minutes, the notification without the notification permission. Exit does not cancel downloads **(proposed)**.
+
+**0.0.26 (test build; Thomas confirmed resume works on the tablet, 2026-12-17)**: resume. Downloads are written to `files/partial/<id>.part`
+(`PartialStore`, app-private; Thomas, 2026-12-17: never sync or back up this folder, and a remote download target such
+as pCloud only ever gets the finished file, written once, so no append to remote storage) and copied to the download
+folder when whole (costs one extra copy and briefly twice the space). A failed or cancelled download with a validator
+(strong ETag, else Last-Modified; none if the body is encoded) keeps its bytes and shows "Resume": a `fetch` with
+`Range: bytes=N-` and `If-Range` (through Gecko, so cookies carry over); 206 appends, 200 starts over, 416 starts a new
+entry, a part from the wrong place drops the bytes. Private downloads keep nothing. Orphan partial files are swept at
+start. The downloads list file is format 2 (adds the validator; format 1 still reads).
+
+**v0.0.27 published (2026-12-17)**, on Thomas's go-ahead (0.0.25 and 0.0.26 were test builds); Thomas confirmed verify checksum works on the tablet: Downloads > a finished file's menu > "Verify checksum…" (`ChecksumDialog`,
+`Checksums` in `:core-tree`, unit tested). The user pastes the hash, its line or a whole SHA256SUMS text (the line
+naming the file is used; several hashes with no match for the name are refused); MD5, SHA-1, SHA-256 and SHA-512 by
+length; the file is read on the device and compared; MD5 and SHA-1 carry a note that they only catch damage. No
+automatic fetch of a sums file next to the URL **(proposed: later if wanted)**.
+
 ## To confirm
 
 - All items marked **(proposed)**

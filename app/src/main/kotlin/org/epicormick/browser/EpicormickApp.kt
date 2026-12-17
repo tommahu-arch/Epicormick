@@ -11,6 +11,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.epicormick.browser.engine.BrowserEngine
 import org.epicormick.browser.engine.GeckoBrowserEngine
 import org.epicormick.browser.sync.DriveProvider
@@ -111,10 +113,26 @@ class EpicormickApp : Application() {
             settings = settings,
             sink = AndroidDownloadSink(this),
             storage = FileDownloadStorage(File(filesDir, "downloads.txt")),
+            // Private to the app; sync and backup read only their own named files, never this folder.
+            partials = FilePartialStore(File(filesDir, "partial")),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
             extensionFor = { mime -> android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) },
         )
     }
+
+    /** Keeps the app on the network while a download runs; started from [MainActivity], see [DownloadService]. */
+    fun followDownloads() {
+        if (downloadsFollowed) return
+        downloadsFollowed = true
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            downloader.log
+                .map { it.running().isNotEmpty() }
+                .distinctUntilChanged()
+                .collect { if (it) DownloadService.start(this@EpicormickApp) }
+        }
+    }
+
+    private var downloadsFollowed = false
 
     val history: HistoryManager by lazy {
         HistoryManager(

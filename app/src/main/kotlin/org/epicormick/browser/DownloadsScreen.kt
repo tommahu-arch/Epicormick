@@ -100,6 +100,7 @@ fun DownloadsScreen(downloader: Downloader, isPrivate: Boolean, onClose: () -> U
 private fun DownloadRow(record: DownloadRecord, now: Long, downloader: Downloader, context: Context) {
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var verify by remember { mutableStateOf(false) }
     val done = record.status == DownloadStatus.Done
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -140,7 +141,12 @@ private fun DownloadRow(record: DownloadRecord, now: Long, downloader: Downloade
             DownloadStatus.Running -> IconButton(onClick = { downloader.cancel(record.id) }) {
                 Icon(Icons.Default.Close, contentDescription = "Cancel download")
             }
-            DownloadStatus.Failed, DownloadStatus.Cancelled -> TextButton(onClick = { downloader.retry(record.id) }) { Text("Retry") }
+            DownloadStatus.Failed, DownloadStatus.Cancelled -> {
+                val resumable = downloader.canResume(record.id)
+                TextButton(onClick = { if (resumable) downloader.resume(record.id) else downloader.retry(record.id) }) {
+                    Text(if (resumable) "Resume" else "Retry")
+                }
+            }
             DownloadStatus.Done -> {}
         }
         if (record.status != DownloadStatus.Running) {
@@ -150,14 +156,19 @@ private fun DownloadRow(record: DownloadRecord, now: Long, downloader: Downloade
                     if (done) {
                         DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; open(context, record) })
                     }
+                    if (downloader.canResume(record.id)) {
+                        DropdownMenuItem(text = { Text("Start again") }, onClick = { menu = false; downloader.retry(record.id) })
+                    }
                     DropdownMenuItem(text = { Text("Remove from list") }, onClick = { menu = false; downloader.remove(record.id) })
                     if (done) {
+                        DropdownMenuItem(text = { Text("Verify checksum…") }, onClick = { menu = false; verify = true })
                         DropdownMenuItem(text = { Text("Delete file…") }, onClick = { menu = false; confirmDelete = true })
                     }
                 }
             }
         }
     }
+    if (verify) ChecksumDialog(record, onClose = { verify = false })
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },

@@ -24,6 +24,7 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
   permissions; clear one site (the current page's, or any site found with the magnifier) now or whenever the app
   closes; choose which cookies sites may keep.
 - **Search engines**: Google (default for normal tabs) and DuckDuckGo (default for private tabs). The icon in the address bar switches engine for the tab.
+- **Downloads** that survive a lost connection (resume), keep running with the app out of sight, and can be checked against a published checksum.
 - **Page tools** in the menu: find in page (also Ctrl+F), translate this page, save as PDF, print, full-page screenshot, user agent (per tab, or remembered for a site and its subdomains), "Search in new tab" for selected text, downloads.
 - **Start page** (bookmarks, the search engine's page or your own) and **passkeys** (partial: see the changelog).
 - **Default browser.** Epicormick handles web links; Settings opens Android's default apps screen to choose any browser.
@@ -50,6 +51,25 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.27
+
+Downloads (0.0.25 and 0.0.26 were test builds, never published). Tried on the tablet with a large ISO: it downloads,
+resumes after a lost connection, and the checksum matches.
+
+- **A cut-off download no longer looks finished.** If the connection ends before the size the server promised, the
+  download fails with "Incomplete: got X of Y bytes" instead of being saved as a damaged file.
+- **Downloads keep running with the app out of sight.** A foreground service keeps the network while a download
+  runs, with a progress notification and a Cancel button (private downloads name nothing). One new permission,
+  granted without asking: foreground service for data transfer. On Android 13 and later the notification only shows
+  once notifications are allowed for the app in Android's settings; the download runs either way.
+- **Resume.** A failed or cancelled download shows Resume and goes on from the bytes already kept, if the server gave
+  an ETag or Last-Modified (a file that changed on the server starts again). Downloads are written to the app's own
+  storage and copied to the download folder when whole, which takes a moment and briefly needs twice the space. The
+  kept bytes are never synced or backed up. Private downloads keep nothing to resume.
+- **Verify checksum.** In Downloads, the menu of a finished file: paste the hash from the download page (or its line,
+  or a whole SHA256SUMS text); MD5, SHA-1, SHA-256 and SHA-512 are told apart by length. The file is read on the
+  device and compared.
 
 ### 0.0.24
 
