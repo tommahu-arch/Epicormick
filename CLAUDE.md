@@ -587,7 +587,7 @@ folder when whole (costs one extra copy and briefly twice the space). A failed o
 entry, a part from the wrong place drops the bytes. Private downloads keep nothing. Orphan partial files are swept at
 start. The downloads list file is format 2 (adds the validator; format 1 still reads).
 
-**0.0.27 (test build, built, not yet tried)**: Downloads > a finished file's menu > "Verify checksum…" (`ChecksumDialog`,
+**v0.0.27 published (2026-12-17)**, on Thomas's go-ahead (0.0.25 and 0.0.26 were test builds); Thomas confirmed verify checksum works on the tablet: Downloads > a finished file's menu > "Verify checksum…" (`ChecksumDialog`,
 `Checksums` in `:core-tree`, unit tested). The user pastes the hash, its line or a whole SHA256SUMS text (the line
 naming the file is used; several hashes with no match for the name are refused); MD5, SHA-1, SHA-256 and SHA-512 by
 length; the file is read on the device and compared; MD5 and SHA-1 carry a note that they only catch damage. No
