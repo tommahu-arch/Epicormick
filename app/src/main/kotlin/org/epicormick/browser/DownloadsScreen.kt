@@ -100,6 +100,7 @@ fun DownloadsScreen(downloader: Downloader, isPrivate: Boolean, onClose: () -> U
 private fun DownloadRow(record: DownloadRecord, now: Long, downloader: Downloader, context: Context) {
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var verify by remember { mutableStateOf(false) }
     val done = record.status == DownloadStatus.Done
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -160,12 +161,14 @@ private fun DownloadRow(record: DownloadRecord, now: Long, downloader: Downloade
                     }
                     DropdownMenuItem(text = { Text("Remove from list") }, onClick = { menu = false; downloader.remove(record.id) })
                     if (done) {
+                        DropdownMenuItem(text = { Text("Verify checksum…") }, onClick = { menu = false; verify = true })
                         DropdownMenuItem(text = { Text("Delete file…") }, onClick = { menu = false; confirmDelete = true })
                     }
                 }
             }
         }
     }
+    if (verify) ChecksumDialog(record, onClose = { verify = false })
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
