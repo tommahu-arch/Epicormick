@@ -140,7 +140,12 @@ private fun DownloadRow(record: DownloadRecord, now: Long, downloader: Downloade
             DownloadStatus.Running -> IconButton(onClick = { downloader.cancel(record.id) }) {
                 Icon(Icons.Default.Close, contentDescription = "Cancel download")
             }
-            DownloadStatus.Failed, DownloadStatus.Cancelled -> TextButton(onClick = { downloader.retry(record.id) }) { Text("Retry") }
+            DownloadStatus.Failed, DownloadStatus.Cancelled -> {
+                val resumable = downloader.canResume(record.id)
+                TextButton(onClick = { if (resumable) downloader.resume(record.id) else downloader.retry(record.id) }) {
+                    Text(if (resumable) "Resume" else "Retry")
+                }
+            }
             DownloadStatus.Done -> {}
         }
         if (record.status != DownloadStatus.Running) {
@@ -149,6 +154,9 @@ private fun DownloadRow(record: DownloadRecord, now: Long, downloader: Downloade
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     if (done) {
                         DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; open(context, record) })
+                    }
+                    if (downloader.canResume(record.id)) {
+                        DropdownMenuItem(text = { Text("Start again") }, onClick = { menu = false; downloader.retry(record.id) })
                     }
                     DropdownMenuItem(text = { Text("Remove from list") }, onClick = { menu = false; downloader.remove(record.id) })
                     if (done) {

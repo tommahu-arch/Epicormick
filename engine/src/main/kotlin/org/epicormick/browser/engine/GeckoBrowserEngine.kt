@@ -125,9 +125,12 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
 
     private val executor by lazy { GeckoWebExecutor(runtime) }
 
-    override fun fetch(url: String, private: Boolean, referrer: String?, onResult: (Result<DownloadRequest>) -> Unit) {
+    override fun fetch(url: String, private: Boolean, referrer: String?, headers: Map<String, String>, onResult: (Result<DownloadRequest>) -> Unit) {
         val request = try {
-            WebRequest.Builder(url).apply { referrer?.let { referrer(it) } }.build()
+            WebRequest.Builder(url).apply {
+                referrer?.let { referrer(it) }
+                headers.forEach { (name, value) -> addHeader(name, value) }
+            }.build()
         } catch (e: IllegalArgumentException) {
             onResult(Result.failure(e))
             return
@@ -142,7 +145,7 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
                         try { body.close() } catch (_: java.io.IOException) {}
                         onResult(Result.failure(java.io.IOException("HTTP ${response.statusCode}")))
                     }
-                    else -> onResult(Result.success(DownloadRequest(response.uri, response.headers, body, private)))
+                    else -> onResult(Result.success(DownloadRequest(response.uri, response.headers, body, private, response.statusCode)))
                 }
             },
             { error -> onResult(Result.failure(error ?: java.io.IOException("fetch failed"))) },

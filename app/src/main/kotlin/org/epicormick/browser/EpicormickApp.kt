@@ -113,6 +113,8 @@ class EpicormickApp : Application() {
             settings = settings,
             sink = AndroidDownloadSink(this),
             storage = FileDownloadStorage(File(filesDir, "downloads.txt")),
+            // Private to the app; sync and backup read only their own named files, never this folder.
+            partials = FilePartialStore(File(filesDir, "partial")),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
             extensionFor = { mime -> android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) },
         )

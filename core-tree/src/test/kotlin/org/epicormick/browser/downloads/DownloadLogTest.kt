@@ -130,12 +130,33 @@ class DownloadLogTest {
         for (bad in listOf(
             "",
             "garbage",
-            good.replace("downloads 1", "downloads 2"),
+            good.replace("downloads 2", "downloads 3"),
             good.replace("\tDone\t", "\tWeird\t"),
             good.replace("a\ta\t", "a b\ta\t"), // bad id
             good.trimEnd() + "\n" + good.lines()[1] + "\n", // duplicate id
             good.replace("\t8\t", "\tx\t"), // not a number
             good.replace("https://x.example/a", "a\\q"), // bad escape
         )) assertNull("should refuse: $bad", DownloadLog.parse(bad))
+    }
+
+    @Test fun `a failed download resumes in the same entry from the kept bytes`() {
+        val log = DownloadLog.EMPTY.add(rec("a")).describe("a", "a.bin", "x/y", 1000, "\"v1\"").progress("a", 100, -1).fail("a", 5, "reset")
+        val resumed = log.resume("a", 400)
+        val r = resumed["a"]!!
+        assertEquals(DownloadStatus.Running, r.status)
+        assertEquals(400, r.done)
+        assertNull(r.error)
+        assertEquals("\"v1\"", r.validator)
+        // A running or finished one is left alone.
+        assertSame(resumed, resumed.resume("a", 1))
+    }
+
+    @Test fun `the validator survives saving and an older list still reads`() {
+        val log = DownloadLog.EMPTY.add(rec("a")).describe("a", "a.bin", "x/y", 10, "Mon, 01 Jan 2026 00:00:00 GMT").fail("a", 5, "reset")
+        assertEquals("Mon, 01 Jan 2026 00:00:00 GMT", DownloadLog.parse(log.serialize())!!["a"]!!.validator)
+        val v1 = "epicormick-downloads 1\na\ta.bin\thttps://x.example/a\tx/y\t10\t5\tDone\t1\t2\t\t\n"
+        val parsed = DownloadLog.parse(v1)!!["a"]!!
+        assertEquals(DownloadStatus.Done, parsed.status)
+        assertNull(parsed.validator)
     }
 }

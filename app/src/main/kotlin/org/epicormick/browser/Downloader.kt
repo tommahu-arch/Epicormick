@@ -81,6 +81,42 @@ class FileDownloadStorage(
     }
 }
 
+/**
+ * Where a download is written while it runs, and kept if it stops so it can be resumed. Always the app's own
+ * private storage: never a folder the user picked, and never anything sync or backup reads.
+ */
+interface PartialStore {
+    /** Opens the partial file of download [id], appending to what is there or starting empty. */
+    fun open(id: String, append: Boolean): OutputStream
+    fun input(id: String): java.io.InputStream
+
+    /** Bytes kept for [id], 0 if none. */
+    fun length(id: String): Long
+    fun delete(id: String)
+
+    /** The ids that have a partial file. */
+    fun ids(): Set<String>
+}
+
+/** Partial files in one folder of app storage (`files/partial`), one file per download id. */
+class FilePartialStore(private val dir: File) : PartialStore {
+    private fun file(id: String): File {
+        require(DownloadLog.isValidId(id)) { "Invalid download id" }
+        return File(dir, "$id.part")
+    }
+
+    override fun open(id: String, append: Boolean): OutputStream {
+        dir.mkdirs()
+        return java.io.FileOutputStream(file(id), append)
+    }
+
+    override fun input(id: String): java.io.InputStream = file(id).inputStream()
+    override fun length(id: String): Long = file(id).let { if (it.isFile) it.length() else 0L }
+    override fun delete(id: String) { file(id).delete() }
+    override fun ids(): Set<String> =
+        dir.listFiles()?.filter { it.isFile && it.name.endsWith(".part") }?.map { it.name.removeSuffix(".part") }?.toSet().orEmpty()
+}
+
 /** A download the page started, waiting for the user's yes or no. */
 class PendingDownload(val request: DownloadRequest, val fileName: String)
 
@@ -94,6 +130,7 @@ class Downloader(
     private val settings: SettingsStore,
     private val sink: DownloadSink,
     private val storage: DownloadStorage,
+    private val partials: PartialStore,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -112,6 +149,11 @@ class Downloader(
 
     private val jobs = ConcurrentHashMap<String, Job>()
     @Volatile private var saveJob: Job? = null
+
+    init {
+        // Partial files left by entries that are gone (or by private downloads, which are not saved).
+        sweepPartials()
+    }
 
     /** A file the page offers. Asks first if the setting says so. */
     fun offer(request: DownloadRequest) {
@@ -212,8 +254,48 @@ class Downloader(
     fun retry(id: String) {
         val old = _log.value[id] ?: return
         if (old.status != DownloadStatus.Failed && old.status != DownloadStatus.Cancelled) return
+        partials.delete(id)
         update { it.remove(id) }
         saveLink(old.url, old.isPrivate)
+    }
+
+    /** True if [id] failed or was cancelled and its bytes so far are kept, so [resume] can go on from there. */
+    fun canResume(id: String): Boolean {
+        val r = _log.value[id] ?: return false
+        if (r.status != DownloadStatus.Failed && r.status != DownloadStatus.Cancelled) return false
+        return !r.isPrivate && r.url.isNotEmpty() && r.validator != null && partials.length(id) > 0
+    }
+
+    /**
+     * Goes on with a failed or cancelled download from the bytes already kept, in the same entry. The request
+     * carries `If-Range`, so a file that changed on the server starts again from the beginning instead of being
+     * stitched together from two versions. Falls back to [retry] when nothing can be resumed.
+     */
+    fun resume(id: String) {
+        if (!canResume(id)) return retry(id)
+        val old = _log.value[id] ?: return
+        val have = partials.length(id)
+        update { it.resume(id, have) }
+        if (old.total > 0 && have == old.total) {
+            // Everything arrived; only saving the file failed. No network needed.
+            launchJob(id, null) { save(id, old.fileName, old.mimeType) }
+            return
+        }
+        val headers = mapOf("Range" to "bytes=$have-", "If-Range" to old.validator!!)
+        engine.fetch(old.url, false, null, headers) { result ->
+            result.onSuccess { request ->
+                if (_log.value[id]?.status == DownloadStatus.Running) run(id, request, have) else request.close()
+            }.onFailure { error ->
+                if (error.message == "HTTP 416") {
+                    // The kept bytes no longer fit the file: start over in a new entry.
+                    partials.delete(id)
+                    update { it.remove(id) }
+                    saveLink(old.url, false)
+                } else {
+                    update { it.fail(id, clock(), describe(error)) }
+                }
+            }
+        }
     }
 
     fun cancel(id: String) {
@@ -228,6 +310,7 @@ class Downloader(
     fun remove(id: String) {
         cancel(id)
         update { it.remove(id) }
+        partials.delete(id)
     }
 
     /** Deletes the file as well as the entry. */
@@ -237,15 +320,22 @@ class Downloader(
         remove(id)
     }
 
-    fun clearFinished() = update { it.clearFinished() }
+    fun clearFinished() {
+        update { it.clearFinished() }
+        sweepPartials()
+    }
 
     /** Forgets the downloads started at or after [sinceMs] that are not running; the files stay. */
-    fun clearFinishedSince(sinceMs: Long) = update { it.clearFinishedSince(sinceMs) }
+    fun clearFinishedSince(sinceMs: Long) {
+        update { it.clearFinishedSince(sinceMs) }
+        sweepPartials()
+    }
 
     /** Private tabs are gone: stop and forget their downloads. The files they made stay where they are. */
     fun forgetPrivate() {
         _log.value.records.filter { it.isPrivate && it.status == DownloadStatus.Running }.forEach { cancel(it.id) }
         update { it.forgetPrivate() }
+        sweepPartials()
     }
 
     /** Saves the list now. Call when the app goes to the background. */
@@ -268,52 +358,19 @@ class Downloader(
         return id
     }
 
-    private fun run(id: String, request: DownloadRequest) {
+    /** Starts [body] as the job of download [id]; whatever ends it, [request] is closed and the entry says why. */
+    private fun launchJob(id: String, request: DownloadRequest?, body: suspend CoroutineScope.() -> Unit) {
         // Lazy: the job must be in [jobs] before its first line runs, or an early cancel would miss it.
         val job = scope.launch(io, start = CoroutineStart.LAZY) {
-            var file: SinkFile? = null
             try {
-                val name = fileNameFor(request.url, request.contentDisposition, request.mimeType, extensionFor)
-                val mime = request.mimeType ?: "application/octet-stream"
-                update { it.describe(id, name, mime, request.contentLength) }
-                val created = sink.create(name, mime, settings.settings.value.downloadFolder)
-                file = created
-                var done = 0L
-                var lastReport = clock()
-                val buffer = ByteArray(BUFFER)
-                request.stream.use { input ->
-                    created.output.use { out ->
-                        while (true) {
-                            ensureActive()
-                            val n = input.read(buffer)
-                            if (n < 0) break
-                            out.write(buffer, 0, n)
-                            done += n
-                            val now = clock()
-                            if (now - lastReport >= REPORT_MS) {
-                                lastReport = now
-                                update { it.progress(id, done, -1) }
-                            }
-                        }
-                    }
-                }
-                update { it.progress(id, done, -1) }
-                // A connection that ends early reads as a normal end of stream: compare with what the server promised.
-                // Skipped when the body was encoded (the length counts the encoded bytes, the stream is decoded).
-                val promised = request.contentLength
-                val encoded = request.header("Content-Encoding")?.trim()?.lowercase().let { it != null && it != "identity" && it != "" }
-                if (promised >= 0 && !encoded && done < promised) {
-                    throw IOException("Incomplete: got $done of $promised bytes")
-                }
-                val uri = created.commit()
-                update { it.finish(id, clock(), created.name, uri) }
+                body()
             } catch (e: CancellationException) {
-                file?.abort()
-                request.close()
+                request?.close()
+                keepOrDropPartial(id)
                 throw e
             } catch (e: Exception) {
-                file?.abort()
-                request.close()
+                request?.close()
+                keepOrDropPartial(id)
                 update { it.fail(id, clock(), describe(e)) }
             } finally {
                 jobs.remove(id)
@@ -321,6 +378,91 @@ class Downloader(
         }
         jobs[id] = job
         job.start()
+    }
+
+    /**
+     * Writes the response to the partial file, then saves it. [resumeFrom] is the number of bytes already kept; the
+     * server's answer says whether it went on from there (206) or sent the whole file again (200).
+     */
+    private fun run(id: String, request: DownloadRequest, resumeFrom: Long = 0) = launchJob(id, request) {
+        val old = _log.value[id]
+        val resuming = resumeFrom > 0 && request.statusCode == 206
+        if (resuming && request.rangeStart != resumeFrom) {
+            partials.delete(id)
+            throw IOException("The server went on from the wrong place")
+        }
+        val name = if (resuming && old != null) old.fileName else fileNameFor(request.url, request.contentDisposition, request.mimeType, extensionFor)
+        val mime = request.mimeType ?: (if (resuming) old?.mimeType else null) ?: "application/octet-stream"
+        val validator = if (request.isEncoded) null else request.validator ?: (if (resuming) old?.validator else null)
+        val total = request.totalLength
+        update { it.describe(id, name, mime, total, validator) }
+        var done = if (resuming) resumeFrom else 0L
+        update { it.progress(id, done, -1) }
+        var lastReport = clock()
+        val buffer = ByteArray(BUFFER)
+        request.stream.use { input ->
+            partials.open(id, append = resuming).use { out ->
+                while (true) {
+                    ensureActive()
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                    done += n
+                    val now = clock()
+                    if (now - lastReport >= REPORT_MS) {
+                        lastReport = now
+                        update { it.progress(id, done, -1) }
+                    }
+                }
+            }
+        }
+        update { it.progress(id, done, -1) }
+        // A connection that ends early reads as a normal end of stream: compare with what the server promised.
+        // Skipped when the body was encoded (the length counts the encoded bytes, the stream is decoded).
+        if (total >= 0 && !request.isEncoded && done < total) {
+            throw IOException("Incomplete: got $done of $total bytes")
+        }
+        save(id, name, mime)
+    }
+
+    /** Copies the finished partial file to the download folder and lists it as done. */
+    private fun CoroutineScope.save(id: String, name: String, mime: String) {
+        val created = sink.create(name, mime, settings.settings.value.downloadFolder)
+        try {
+            val buffer = ByteArray(BUFFER)
+            partials.input(id).use { input ->
+                created.output.use { out ->
+                    while (true) {
+                        ensureActive()
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                    }
+                }
+            }
+            val uri = created.commit()
+            partials.delete(id)
+            update { it.finish(id, clock(), created.name, uri) }
+        } catch (e: Throwable) {
+            created.abort()
+            throw e
+        }
+    }
+
+    /** A stopped download keeps its bytes only if it can be resumed (a validator, not private); else they go. */
+    private fun keepOrDropPartial(id: String) {
+        val r = _log.value[id]
+        if (r == null || r.isPrivate || r.url.isEmpty() || r.validator == null || partials.length(id) <= 0) partials.delete(id)
+    }
+
+    /** Deletes partial files that no entry can resume. */
+    private fun sweepPartials() {
+        val log = _log.value
+        for (id in partials.ids()) {
+            val r = log[id]
+            val keep = r != null && !r.isPrivate && r.validator != null && r.status != DownloadStatus.Done
+            if (!keep) partials.delete(id)
+        }
     }
 
     private fun describe(error: Throwable): String = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName

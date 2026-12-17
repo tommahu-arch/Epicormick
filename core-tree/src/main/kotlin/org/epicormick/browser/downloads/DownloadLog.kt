@@ -26,6 +26,8 @@ data class DownloadRecord(
     val uri: String? = null,
     val isPrivate: Boolean = false,
     val error: String? = null,
+    /** An ETag or Last-Modified the server gave: what a later resume is tied to. Null = the download cannot be resumed. */
+    val validator: String? = null,
 )
 
 /**
@@ -57,8 +59,18 @@ class DownloadLog private constructor(val records: List<DownloadRecord>) {
         updateRunning(id) { it.copy(done = done, total = if (total >= 0) total else it.total) }
 
     /** Once the response is known: the real name, type and size of a running download. */
-    fun describe(id: String, fileName: String, mimeType: String, total: Long): DownloadLog =
-        updateRunning(id) { it.copy(fileName = fileName, mimeType = mimeType, total = if (total >= 0) total else it.total) }
+    fun describe(id: String, fileName: String, mimeType: String, total: Long, validator: String? = null): DownloadLog =
+        updateRunning(id) {
+            it.copy(fileName = fileName, mimeType = mimeType, total = if (total >= 0) total else it.total, validator = validator)
+        }
+
+    /** A failed or cancelled download goes on from [done] bytes: running again, same entry. */
+    fun resume(id: String, done: Long): DownloadLog {
+        val old = get(id) ?: return this
+        if (old.status != DownloadStatus.Failed && old.status != DownloadStatus.Cancelled) return this
+        val new = old.copy(status = DownloadStatus.Running, done = done, error = null, finishedAt = 0)
+        return DownloadLog(records.map { if (it.id == id) new else it })
+    }
 
     fun finish(id: String, nowMs: Long, fileName: String, uri: String): DownloadLog =
         updateRunning(id) {
@@ -91,7 +103,8 @@ class DownloadLog private constructor(val records: List<DownloadRecord>) {
             append(r.id).append('\t').append(escapeField(r.fileName)).append('\t').append(escapeField(r.url)).append('\t')
                 .append(escapeField(r.mimeType)).append('\t').append(r.total).append('\t').append(r.done).append('\t')
                 .append(r.status.name).append('\t').append(r.startedAt).append('\t').append(r.finishedAt).append('\t')
-                .append(escapeField(r.uri.orEmpty())).append('\t').append(escapeField(r.error.orEmpty())).append('\n')
+                .append(escapeField(r.uri.orEmpty())).append('\t').append(escapeField(r.error.orEmpty())).append('\t')
+                .append(escapeField(r.validator.orEmpty())).append('\n')
         }
     }
 
@@ -110,7 +123,8 @@ class DownloadLog private constructor(val records: List<DownloadRecord>) {
 
     companion object {
         const val MAX_RECORDS = 200
-        private const val HEADER = "epicormick-downloads 1"
+        private const val HEADER = "epicormick-downloads 2"
+        private const val HEADER_V1 = "epicormick-downloads 1"
         private val ID = Regex("[A-Za-z0-9_-]+")
 
         val EMPTY = DownloadLog(emptyList())
@@ -123,12 +137,12 @@ class DownloadLog private constructor(val records: List<DownloadRecord>) {
          */
         fun parse(text: String): DownloadLog? {
             val lines = text.lines().filter { it.isNotEmpty() }
-            if (lines.firstOrNull() != HEADER) return null
+            val version = when (lines.firstOrNull()) { HEADER -> 2; HEADER_V1 -> 1; else -> return null }
             val result = ArrayList<DownloadRecord>()
             val seen = HashSet<String>()
             for (line in lines.drop(1)) {
                 val f = line.split('\t')
-                if (f.size != 11) return null
+                if (f.size != if (version == 2) 12 else 11) return null
                 val id = f[0]
                 if (!isValidId(id) || !seen.add(id)) return null
                 val status = DownloadStatus.entries.firstOrNull { it.name == f[6] } ?: return null
@@ -144,6 +158,7 @@ class DownloadLog private constructor(val records: List<DownloadRecord>) {
                     finishedAt = f[8].toLongOrNull() ?: return null,
                     uri = (unescapeField(f[9]) ?: return null).ifEmpty { null },
                     error = (unescapeField(f[10]) ?: return null).ifEmpty { null },
+                    validator = if (version == 2) (unescapeField(f[11]) ?: return null).ifEmpty { null } else null,
                 )
                 result += if (status == DownloadStatus.Running) {
                     record.copy(status = DownloadStatus.Failed, error = "Interrupted", finishedAt = record.startedAt)
