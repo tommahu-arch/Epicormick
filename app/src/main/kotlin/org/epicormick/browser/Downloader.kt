@@ -221,6 +221,9 @@ class Downloader(
         update { it.cancel(id, clock()) }
     }
 
+    /** Cancels every download that is still running (the notification's button). */
+    fun cancelAll() = _log.value.running().forEach { cancel(it.id) }
+
     /** Takes the entry off the list (cancelling it if it is still running). The file stays. */
     fun remove(id: String) {
         cancel(id)
@@ -295,6 +298,13 @@ class Downloader(
                     }
                 }
                 update { it.progress(id, done, -1) }
+                // A connection that ends early reads as a normal end of stream: compare with what the server promised.
+                // Skipped when the body was encoded (the length counts the encoded bytes, the stream is decoded).
+                val promised = request.contentLength
+                val encoded = request.header("Content-Encoding")?.trim()?.lowercase().let { it != null && it != "identity" && it != "" }
+                if (promised >= 0 && !encoded && done < promised) {
+                    throw IOException("Incomplete: got $done of $promised bytes")
+                }
                 val uri = created.commit()
                 update { it.finish(id, clock(), created.name, uri) }
             } catch (e: CancellationException) {

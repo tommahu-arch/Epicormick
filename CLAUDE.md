@@ -572,6 +572,13 @@ playback service).
 **v0.0.24 published (2026-12-16)**, on Thomas's go-ahead: background audio and video (media playback service), QR
 code of the address. Not yet confirmed by hand: playback out of sight and with the screen off, scanning the code.
 
+**0.0.25 (test build, not published)**: downloads fail when the stream ends before `Content-Length` (not checked when
+`Content-Encoding` is set); `DownloadService` (foreground, `dataSync`) keeps the network while a download runs, with a
+progress notification and Cancel (`downloadLines` unit tested; private downloads name nothing). Tried by Thomas on
+the tablet (2026-12-17): a CachyOS ISO downloaded and its SHA-256 matched. Not checked: that it survives the screen
+off for minutes, the notification without the notification permission. Next, agreed: resume (`Range`, partial files,
+ETag), then a "verify checksum" action. Exit does not cancel downloads **(proposed)**.
+
 ## To confirm
 
 - All items marked **(proposed)**

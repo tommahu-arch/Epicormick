@@ -93,6 +93,48 @@ class DownloaderTest {
         stream: InputStream = ByteArrayInputStream(body),
     ) = DownloadRequest(url, headers, stream, private)
 
+    @Test fun `a stream that ends before the promised length fails and removes the file`() {
+        settings.setAskBeforeDownload(false)
+        val d = downloader()
+        d.offer(request(
+            body = ByteArray(400),
+            headers = mapOf("Content-Type" to "application/octet-stream", "Content-Length" to "1000"),
+        ))
+        val r = d.log.value.records.single()
+        assertEquals(DownloadStatus.Failed, r.status)
+        assertTrue(r.error!!.contains("400 of 1000"))
+        assertTrue(sink.files.single().aborted)
+        assertTrue(!sink.files.single().committed)
+    }
+
+    @Test fun `an encoded body is not compared with the length`() {
+        settings.setAskBeforeDownload(false)
+        val d = downloader()
+        d.offer(request(
+            body = ByteArray(400),
+            headers = mapOf("Content-Type" to "text/plain", "Content-Length" to "100", "Content-Encoding" to "gzip"),
+        ))
+        assertEquals(DownloadStatus.Done, d.log.value.records.single().status)
+    }
+
+    @Test fun `cancel all stops every running download`() {
+        // A fetch that never answers leaves its entry running.
+        val silent = object : BrowserEngine by engine {
+            override fun fetch(url: String, private: Boolean, referrer: String?, onResult: (Result<DownloadRequest>) -> Unit) {}
+        }
+        val d = Downloader(
+            engine = silent, settings = settings, sink = sink, storage = storage,
+            scope = CoroutineScope(Dispatchers.Unconfined), io = Dispatchers.Unconfined,
+            clock = { now += 10; now }, newId = { "d${++counter}" },
+        )
+        d.saveLink("https://x.example/a", false)
+        d.saveLink("https://x.example/b", false)
+        assertEquals(2, d.log.value.running().size)
+        d.cancelAll()
+        assertEquals(0, d.log.value.running().size)
+        assertTrue(d.log.value.records.all { it.status == DownloadStatus.Cancelled })
+    }
+
     @Test fun `a download is written to the sink and recorded as done`() {
         settings.setAskBeforeDownload(false)
         val d = downloader()
