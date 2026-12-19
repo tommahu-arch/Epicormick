@@ -42,6 +42,20 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
         installPasskeyFix(runtime)
         // Pinch zoom works on every page, also those that ask the browser to forbid it.
         runtime.settings.setForceUserScalableEnabled(true)
+        answerClientCertificateRequests()
+    }
+
+    /**
+     * A server may ask for a TLS client certificate (carrefour.fr does, optionally). Gecko then asks the app to
+     * pick one through a prompt GeckoView has no public API for; the prompt fails and the load never finishes.
+     * The browser holds no client certificates, so answer "none" instead of asking.
+     * Experimental preference API: check after engine updates.
+     */
+    @android.annotation.SuppressLint("UnsafeOptInUsageError")
+    private fun answerClientCertificateRequests() {
+        GeckoPreferenceController.setGeckoPref(
+            "security.default_personal_cert", "Select Automatically", GeckoPreferenceController.PREF_BRANCH_USER,
+        ).accept({}, { android.util.Log.w("Epicormick", "Could not set the client certificate preference", it) })
     }
 
     // GeckoView marks its preference API experimental: check this still works after an engine update.
