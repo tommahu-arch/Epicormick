@@ -593,7 +593,7 @@ naming the file is used; several hashes with no match for the name are refused);
 length; the file is read on the device and compared; MD5 and SHA-1 carry a note that they only catch damage. No
 automatic fetch of a sums file next to the URL **(proposed: later if wanted)**.
 
-**0.0.28 (test build, not published; branch `fix/client-cert-hang`)**: pages hung when a server asks for a TLS client
+**v0.0.28 published (2026-12-19)**, on Thomas's go-ahead, tried on the phone only: pages hung when a server asks for a TLS client
 certificate (Thomas, 2026-12-19: tabs stuck blank; seen on `carrefour.fr/services/cartes-cadeaux/solde`, which
 requests one optionally). Gecko asks the app to choose a certificate through a prompt GeckoView has no public API
 for (`GeckoPrompts` leaves client certificates unhandled); the prompt dies in `ClientAuthDialogService.sys.mjs`
