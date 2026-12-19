@@ -593,6 +593,18 @@ naming the file is used; several hashes with no match for the name are refused);
 length; the file is read on the device and compared; MD5 and SHA-1 carry a note that they only catch damage. No
 automatic fetch of a sums file next to the URL **(proposed: later if wanted)**.
 
+**0.0.28 (test build, not published; branch `fix/client-cert-hang`)**: pages hung when a server asks for a TLS client
+certificate (Thomas, 2026-12-19: tabs stuck blank; seen on `carrefour.fr/services/cartes-cadeaux/solde`, which
+requests one optionally). Gecko asks the app to choose a certificate through a prompt GeckoView has no public API
+for (`GeckoPrompts` leaves client certificates unhandled); the prompt dies in `ClientAuthDialogService.sys.mjs`
+("can't access property alias") and the handshake never ends. The engine now sets the Gecko pref
+`security.default_personal_cert` to "Select Automatically" at start (`GeckoBrowserEngine`, experimental preference API:
+check after engine updates). The browser holds no client certificates, so the answer is always "none". Checked on the
+phone (log: page loads, no certificate prompt, no `ClientAuthDialogService` error). Not checked: the tablet; a site that
+requires a certificate (should show a TLS error instead of hanging); whether the Socket Thread seen at 100 % CPU in
+the first freeze (3 min of CPU, all other threads idle) comes back: it may be a separate Gecko bug. Not built: client
+certificate import and a chooser dialog **(proposed: only if wanted)**.
+
 ## To confirm
 
 - All items marked **(proposed)**

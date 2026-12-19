@@ -52,6 +52,14 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.28 (test build, not published)
+
+- **Pages no longer hang when a site asks for a client certificate.** Some sites (carrefour.fr, for one) ask the
+  browser for a TLS client certificate, optionally. The engine could not answer, so the tab stayed blank and loading
+  for good. Epicormick holds no client certificates and now answers "none", as other browsers without a certificate
+  store do. A site that requires a certificate shows an error instead of waiting. Tried on a phone, not yet on the
+  tablet.
+
 ### 0.0.27
 
 Downloads (0.0.25 and 0.0.26 were test builds, never published). Tried on the tablet with a large ISO: it downloads,
