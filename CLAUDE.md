@@ -619,6 +619,27 @@ certificate import and a chooser dialog **(proposed: only if wanted)**.
   private tab or in split view. A generic "load stopped, no reason" error page was built and dropped: a tracking-protection
   guess it was based on was wrong, and it risked firing on downloads. The address bar shows the long `moz-extension://`
   address while the screen is up (not changed).
+- Software dependencies and About (Thomas, 2026-12-21, after Matriarch's Software dependencies screen and About page, which
+  were used as a reference only: Matriarch is GPL-3.0, so everything here is new Compose code). ⋮ > "Software
+  dependencies" (above About; the warning triangle moved there from About) shows the engine (GeckoView age and Mozilla's
+  newest release, `EngineUpdateChecker` unchanged) and every library of the build. `generate<Variant>DependencyList`
+  (`app/build.gradle.kts`) writes `assets/dependencies.json` from the variant's runtime classpath (GeckoView, BOMs and
+  Guava's empty placeholder left out); `dependencyNotes`, `dependencyPins` (versions held back on purpose, none yet) and
+  `dependencyFinals` (quiet for 3 years but complete) in that file go into it. `:core-tree` `deps` (`VersionComparator`,
+  `DependencyResult.status`, `DependencyLookup`, `DependencyFiles`; unit tested) and `:app` `DependencyChecker` /
+  `DependencyChecks` (`HttpURLConnection`, fake-tested) look libraries up: newest stable version in
+  `maven-metadata.xml` (Google, Maven Central, JitPack), a `<relocation>` in a direct library's newest POM, and OSV
+  `querybatch` plus `vulns/<id>`. Status: vulnerable > obsolete (moved, or nothing for 3 years) > update > held back >
+  unknown > complete > up to date. The answer is kept in `files/dependency_check.json`; a check runs when the screen
+  opens and the last one is a day old, or on refresh, never in the background (`PRIVACY.md` says so). If every lookup
+  fails the old answer stays; if only OSV fails the screen says so instead of showing "none". Seen on the tablet:
+  Guava 33.3.1-android is vulnerable (GHSA-xxph-c9ww-hj94, confirmed against OSV); many AndroidX libraries are one
+  patch release behind because Gradle picks the lowest version a library asks for (Matriarch raises them with a
+  constraints block: not done here), so the triangle will show until they are raised; `androidx.arch.core` and
+  `androidx.interpolator` show as obsolete (nothing published for 3 years) and are probably finished: mark them in
+  `dependencyFinals` if so. `play-services-fido` and `play-services-auth` carry a note about the licence list. About is
+  now cards (icon and name, version, GitHub, licences dialog, privacy policy, Software dependencies, credits); links open
+  in a new tab. Not tried by hand: the links and the licences dialog.
 - `DownloadService` is a `specialUse` foreground service (manifest `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`, permission
   `FOREGROUND_SERVICE_SPECIAL_USE`): `dataSync` is cut off by Android after a few hours a day, within seconds on
   Android 17. `POST_NOTIFICATIONS` is asked once, when a download starts (a refusal is respected).

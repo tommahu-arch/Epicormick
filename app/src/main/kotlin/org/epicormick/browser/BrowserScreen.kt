@@ -53,6 +53,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
@@ -510,6 +511,7 @@ private fun BrowserPane(
     var engineOverride by remember(tabId) { mutableStateOf<SearchEngine?>(null) }
     val searchEngine = engineOverride ?: if (isPrivate) appSettings.privateSearchEngine else appSettings.searchEngine
     var aboutOpen by remember { mutableStateOf(false) }
+    var dependenciesOpen by remember { mutableStateOf(false) }
     var userAgentOpen by remember { mutableStateOf(false) }
     var sitesOpen by remember { mutableStateOf(false) }
     var permissionsOpen by remember { mutableStateOf(false) }
@@ -592,7 +594,16 @@ private fun BrowserPane(
     // The engine is out of date: a newer one is published, or (when that cannot be known) this one is old.
     val engineUpdate by engineUpdates.state.collectAsStateWithLifecycle()
     val engineOutdated = engineUpdate.newer != null || engineStatus(engineInfo.buildId, java.time.LocalDate.now())?.outdated == true
-    LaunchedEffect(aboutOpen) { if (aboutOpen) engineUpdates.check(force = true) }
+    // A library with a known vulnerability or an update nobody held back, from the last check (kept between runs).
+    val dependencyChecks = (appContext.applicationContext as EpicormickApp).dependencyChecks
+    val dependencyState by dependencyChecks.state.collectAsStateWithLifecycle()
+    val dependenciesWarn = engineOutdated || dependencyState.results.any { it.needsAttention(System.currentTimeMillis()) }
+    LaunchedEffect(dependenciesOpen) {
+        if (dependenciesOpen) {
+            engineUpdates.check(force = true)
+            dependencyChecks.check()
+        }
+    }
 
     // Private tabs fetch no icons: that would leave the visited sites in the icon cache on disk.
     LaunchedEffect(state.url, state.loading, isPrivate) { if (!state.loading && !isPrivate) favicons.request(state.url) }
@@ -605,6 +616,7 @@ private fun BrowserPane(
                 actionsShown -> focusManager.clearFocus()
                 findOpen -> findOpen = false
                 reader.on -> tab.toggleReader()
+                dependenciesOpen -> dependenciesOpen = false
                 aboutOpen -> aboutOpen = false
                 downloadsOpen -> downloadsOpen = false
                 historyOpen -> historyOpen = false
@@ -808,7 +820,7 @@ private fun BrowserPane(
                 treeOpen = treeOpen,
                 adBlock = adState,
                 onExtensions = onExtensions,
-                onHistory = { historyOpen = true; aboutOpen = false; downloadsOpen = false; treeOpen = false },
+                onHistory = { historyOpen = true; aboutOpen = false; dependenciesOpen = false; downloadsOpen = false; treeOpen = false },
                 onSavePdf = { savePagePdf(appContext, tab, state.url, appSettings.downloadFolder) },
                 onPrint = { printPage(activity ?: appContext, tab, state.url, state.title) },
                 onFind = openFind,
@@ -837,11 +849,12 @@ private fun BrowserPane(
                 onUserAgent = { userAgentOpen = true },
                 onSitePermissions = { permissionManagerOpen = true },
                 onCoverTracks = { coverTracksOpen = true },
-                onDownloads = { downloadsOpen = true; aboutOpen = false; historyOpen = false; treeOpen = false },
+                onDownloads = { downloadsOpen = true; aboutOpen = false; dependenciesOpen = false; historyOpen = false; treeOpen = false },
                 onExit = onExit,
-                engineOutdated = engineOutdated,
-                onAbout = { aboutOpen = true; downloadsOpen = false; historyOpen = false; treeOpen = false },
-                onSettings = { aboutOpen = false; downloadsOpen = false; historyOpen = false; treeOpen = false; manager.openSettings() },
+                dependenciesWarn = dependenciesWarn,
+                onDependencies = { dependenciesOpen = true; aboutOpen = false; downloadsOpen = false; historyOpen = false; treeOpen = false },
+                onAbout = { aboutOpen = true; dependenciesOpen = false; downloadsOpen = false; historyOpen = false; treeOpen = false },
+                onSettings = { aboutOpen = false; dependenciesOpen = false; downloadsOpen = false; historyOpen = false; treeOpen = false; manager.openSettings() },
                 closedCount = tabs.closed.size,
                 onClosedTabs = { onClosedTabs(); treeOpen = false },
                 onSetAdBlock = adBlock::setEnabled,
@@ -950,7 +963,23 @@ private fun BrowserPane(
                 DownloadsScreen(downloader, isPrivate, onClose = { downloadsOpen = false }, modifier = Modifier.fillMaxSize())
             }
             if (aboutOpen) {
-                AboutScreen(engineInfo, engineUpdate, onClose = { aboutOpen = false }, modifier = Modifier.fillMaxSize())
+                AboutScreen(
+                    warn = dependenciesWarn,
+                    onOpenLink = { url -> aboutOpen = false; manager.newChild(uri = url) },
+                    onDependencies = { aboutOpen = false; dependenciesOpen = true },
+                    onClose = { aboutOpen = false },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (dependenciesOpen) {
+                DependenciesScreen(
+                    engine = engineInfo,
+                    engineUpdate = engineUpdate,
+                    checks = dependencyState,
+                    onRefresh = { engineUpdates.check(force = true); dependencyChecks.check(force = true) },
+                    onClose = { dependenciesOpen = false },
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
             if (state.loading) {
                 LinearProgressIndicator(
@@ -1194,7 +1223,8 @@ private fun Pill(
     onCoverTracks: () -> Unit,
     onDownloads: () -> Unit,
     onExit: () -> Unit,
-    engineOutdated: Boolean,
+    dependenciesWarn: Boolean,
+    onDependencies: () -> Unit,
     onAbout: () -> Unit,
     onSettings: () -> Unit,
     closedCount: Int,
@@ -1355,11 +1385,16 @@ private fun Pill(
                     onClick = { menuOpen = false; onSettings() },
                 )
                 DropdownMenuItem(
-                    text = { Text("About") },
+                    text = { Text("Software dependencies") },
                     leadingIcon = {
-                        if (engineOutdated) Icon(Icons.Default.Warning, contentDescription = "Engine out of date", tint = WarningYellow)
-                        else Icon(Icons.Default.Info, contentDescription = null)
+                        if (dependenciesWarn) Icon(Icons.Default.Warning, contentDescription = "Needs attention", tint = WarningYellow)
+                        else Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
                     },
+                    onClick = { menuOpen = false; onDependencies() },
+                )
+                DropdownMenuItem(
+                    text = { Text("About") },
+                    leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
                     onClick = { menuOpen = false; onAbout() },
                 )
                 DropdownMenuItem(

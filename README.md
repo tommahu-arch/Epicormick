@@ -66,6 +66,14 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 - **Checksum to verify while a download runs:** a running download's menu takes the hash from the download page
   (the hash, its line or a whole SHA256SUMS text). When the download ends the row says whether it matches, and warns
   not to use the file when it does not. Not applied to private downloads.
+- **Software dependencies (⋮ menu), and a new About page.** The engine check moved here from About, and the libraries
+  compiled into the app are checked against Google's Maven, Maven Central and JitPack repositories for a newer
+  version, and against osv.dev for known vulnerabilities (only library names and versions are sent; when you open the
+  screen if the last check is a day old, or when you press refresh; never in the background). The ⋮ entry shows a
+  warning triangle while the engine is old or a library is vulnerable or has an unheld update. About is now a set of
+  cards: icon and name, version, GitHub, licences, privacy policy, credits. Tried on the tablet: both screens, the
+  check (it finds a real vulnerability in the Guava version Epicormick is built with). Not tried: the links, the
+  licences dialog.
 - Built and unit tested; the three download changes were not tried by hand.
 
 ### 0.0.28

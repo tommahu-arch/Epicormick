@@ -1,6 +1,6 @@
 # Epicormick privacy policy
 
-Last updated: 9 December 2026
+Last updated: 21 December 2026
 
 Epicormick is an open source web browser for Android. Its developer runs no server for it and **receives no data
 about you or your use of the app**. Epicormick contains no advertising, analytics, telemetry or crash reporting of
@@ -27,6 +27,10 @@ A browser talks to the network. Epicormick does so in these cases:
   update the uBlock Origin extension if you use it (`addons.mozilla.org`); and to download translation models when
   you translate a page. The browser engine, GeckoView, may also contact Mozilla and its partners for its own
   functions, such as security and blocking lists.
+- **Library repositories and osv.dev**: when you open Software dependencies (if the last check is a day old) or press its refresh button, Epicormick asks
+  Google's Maven repository, Maven Central and JitPack for the newest version of each library it is built from, and
+  osv.dev for known vulnerabilities in them. Only the names and versions of those libraries are sent: the same list
+  for every user, nothing about you. Nothing is asked in the background.
 - **Your password manager or Android's credential service** when a website asks for a passkey.
 
 These services have their own privacy policies.
