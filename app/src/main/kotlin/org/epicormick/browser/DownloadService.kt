@@ -28,13 +28,18 @@ class DownloadLines(val title: String, val text: String, val percent: Int?)
  * What the notification says about [running]. A private download gives away neither name nor site: the
  * notification shows on the lock screen.
  */
-fun downloadLines(running: List<DownloadRecord>): DownloadLines {
+fun downloadLines(running: List<DownloadRecord>, bytesPerSecond: Long? = null): DownloadLines {
     if (running.isEmpty()) return DownloadLines("Downloading", "", null)
     val total = running.sumOf { it.total.coerceAtLeast(0) }
     val done = running.sumOf { it.done }
     val known = running.all { it.total > 0 }
     val percent = if (known && total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else null
-    val progress = if (known) "${formatSize(done)} of ${formatSize(total)}" else formatSize(done)
+    val sizes = if (known) "${formatSize(done)} of ${formatSize(total)}" else formatSize(done)
+    val progress = listOfNotNull(
+        sizes,
+        bytesPerSecond?.takeIf { it > 0 }?.let(::formatSpeed),
+        if (known) formatTimeLeft(total - done, bytesPerSecond) else null,
+    ).joinToString(" · ")
     return if (running.size == 1) {
         val one = running.single()
         DownloadLines(if (one.isPrivate) "Downloading" else one.fileName, progress, percent)
@@ -52,6 +57,8 @@ fun downloadLines(running: List<DownloadRecord>): DownloadLines {
 class DownloadService : Service() {
     private val scope: CoroutineScope = MainScope()
     private var lastStartId = 0
+    private val meter = SpeedMeter()
+    private var speed: Long? = null
 
     private val downloader get() = (application as EpicormickApp).downloader
 
@@ -70,7 +77,7 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         // Android wants the notification within seconds of every startForegroundService.
-        startForeground(ID, notification(downloader.log.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        startForeground(ID, notification(downloader.log.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         if (intent?.action == ACTION_CANCEL) downloader.cancelAll()
         // A killed process has no downloads to carry on: do not come back.
         return START_NOT_STICKY
@@ -82,6 +89,7 @@ class DownloadService : Service() {
             stopSelf(lastStartId)
             return
         }
+        speed = meter.update(System.currentTimeMillis(), log.running().sumOf { it.done })
         notifyDownloads(notification(log))
     }
 
@@ -92,7 +100,7 @@ class DownloadService : Service() {
     }
 
     private fun notification(log: DownloadLog): Notification {
-        val lines = downloadLines(log.running())
+        val lines = downloadLines(log.running(), speed)
         val open = PendingIntent.getActivity(
             this,
             0,
@@ -118,9 +126,12 @@ class DownloadService : Service() {
             .build()
     }
 
-    /** Android ends a data sync service after about six hours in 24 (Android 15): stop cleanly, the downloads fail. */
+    /**
+     * Not expected for a special use service. If Android ever cuts the service short, only the service stops: the
+     * downloads go on while the app is alive (cancelling them here made every download fail within seconds when
+     * the type was dataSync, whose time allowance was already used up).
+     */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        downloader.cancelAll()
         stopSelf()
     }
 

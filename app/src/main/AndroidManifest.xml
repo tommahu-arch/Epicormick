@@ -14,9 +14,11 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Audio and video keep their network when the app leaves the screen (normal permissions, nothing asked). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Asked once, when a download starts, so its progress notification can show (Android 13 and later). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Downloads keep their network when the app leaves the screen (normal permission, nothing asked). -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
@@ -83,7 +85,12 @@
         <service
             android:name=".DownloadService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="specialUse">
+            <!-- dataSync is cut off by Android after a few hours a day (seen: within seconds on Android 17). -->
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Large file downloads the user started, kept alive while the app is in the background" />
+        </service>
         <!-- Pictures copied or shared from a page, handed to other apps for reading only. -->
         <provider
             android:name="androidx.core.content.FileProvider"

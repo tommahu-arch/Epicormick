@@ -130,7 +130,7 @@ class DownloadLogTest {
         for (bad in listOf(
             "",
             "garbage",
-            good.replace("downloads 2", "downloads 3"),
+            good.replace("downloads 3", "downloads 4"),
             good.replace("\tDone\t", "\tWeird\t"),
             good.replace("a\ta\t", "a b\ta\t"), // bad id
             good.trimEnd() + "\n" + good.lines()[1] + "\n", // duplicate id
@@ -158,5 +158,41 @@ class DownloadLogTest {
         val parsed = DownloadLog.parse(v1)!!["a"]!!
         assertEquals(DownloadStatus.Done, parsed.status)
         assertNull(parsed.validator)
+    }
+
+    private val hash = "a".repeat(64)
+
+    @Test fun `a hash given while downloading is kept and checked at the end`() {
+        val want = ExpectedChecksum(HashKind.Sha256, hash)
+        val log = DownloadLog.EMPTY.add(rec("a")).expect("a", want)
+        assertEquals(want, log["a"]!!.expected)
+        val done = log.finish("a", 5, "a.bin", "content://x", ChecksumVerdict.Matches)
+        assertEquals(ChecksumVerdict.Matches, done["a"]!!.verdict)
+        assertEquals(want, done["a"]!!.expected)
+        assertNull(log.expect("a", null)["a"]!!.expected)
+    }
+
+    @Test fun `a hash cannot be set on a finished download`() {
+        val log = DownloadLog.EMPTY.add(rec("a")).finish("a", 5, "a.bin", "content://x")
+        assertNull(log.expect("a", ExpectedChecksum(HashKind.Sha256, hash))["a"]!!.expected)
+    }
+
+    @Test fun `the hash and its result survive saving`() {
+        val want = ExpectedChecksum(HashKind.Sha256, hash)
+        val log = DownloadLog.EMPTY.add(rec("a")).add(rec("b")).expect("a", want).finish("b", 5, "b.bin", "content://y", ChecksumVerdict.Differs)
+        val back = DownloadLog.parse(log.serialize())!!
+        assertEquals(want, back["a"]!!.expected)
+        assertNull(back["a"]!!.verdict)
+        assertEquals(ChecksumVerdict.Differs, back["b"]!!.verdict)
+    }
+
+    @Test fun `a damaged hash makes the list unreadable`() {
+        val line = "epicormick-downloads 3\na\ta.bin\thttps://x.example/a\tx/y\t10\t5\tDone\t1\t2\t\t\t\tSHA256:nothex\t\n"
+        assertNull(DownloadLog.parse(line))
+    }
+
+    @Test fun `format 2 lists still read`() {
+        val v2 = "epicormick-downloads 2\na\ta.bin\thttps://x.example/a\tx/y\t10\t5\tDone\t1\t2\t\t\t\"abc\"\n"
+        assertEquals("\"abc\"", DownloadLog.parse(v2)!!["a"]!!.validator)
     }
 }

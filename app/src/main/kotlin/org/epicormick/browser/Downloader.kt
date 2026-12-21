@@ -24,9 +24,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.epicormick.browser.downloads.ChecksumVerdict
+import org.epicormick.browser.downloads.Checksums
 import org.epicormick.browser.downloads.DownloadLog
 import org.epicormick.browser.downloads.DownloadRecord
 import org.epicormick.browser.downloads.DownloadStatus
+import org.epicormick.browser.downloads.ExpectedChecksum
 import org.epicormick.browser.engine.BrowserEngine
 import org.epicormick.browser.engine.DownloadRequest
 
@@ -184,8 +187,9 @@ class Downloader(
         val id = begin(fileNameFor(url, null, null, extensionFor), url, "application/octet-stream", -1, private)
         engine.fetch(url, private, referrer) { result ->
             result.onSuccess { request ->
-                if (_log.value[id]?.status == DownloadStatus.Running) run(id, request) else request.close()
+                if (_log.value[id]?.status == DownloadStatus.Running) run(id, request, viaFetch = true) else request.close()
             }.onFailure { error ->
+                note("fetch failed", error)
                 update { it.fail(id, clock(), describe(error)) }
             }
         }
@@ -284,7 +288,7 @@ class Downloader(
         val headers = mapOf("Range" to "bytes=$have-", "If-Range" to old.validator!!)
         engine.fetch(old.url, false, null, headers) { result ->
             result.onSuccess { request ->
-                if (_log.value[id]?.status == DownloadStatus.Running) run(id, request, have) else request.close()
+                if (_log.value[id]?.status == DownloadStatus.Running) run(id, request, have, viaFetch = true) else request.close()
             }.onFailure { error ->
                 if (error.message == "HTTP 416") {
                     // The kept bytes no longer fit the file: start over in a new entry.
@@ -296,6 +300,14 @@ class Downloader(
                 }
             }
         }
+    }
+
+    /**
+     * The hash the user typed for a file still coming (null removes it). It is checked while the finished file is
+     * copied to its folder, so no extra pass over a big file is needed; the list then says whether it matched.
+     */
+    fun expectChecksum(id: String, expected: ExpectedChecksum?) {
+        update { it.expect(id, expected) }
     }
 
     fun cancel(id: String) {
@@ -369,11 +381,13 @@ class Downloader(
                 keepOrDropPartial(id)
                 throw e
             } catch (e: Exception) {
+                note("download failed after ${_log.value[id]?.done} bytes", e)
                 request?.close()
                 keepOrDropPartial(id)
                 update { it.fail(id, clock(), describe(e)) }
             } finally {
-                jobs.remove(id)
+                // Only our own entry: a retry may already have registered its job under the same id.
+                jobs.remove(id, coroutineContext[Job])
             }
         }
         jobs[id] = job
@@ -384,7 +398,7 @@ class Downloader(
      * Writes the response to the partial file, then saves it. [resumeFrom] is the number of bytes already kept; the
      * server's answer says whether it went on from there (206) or sent the whole file again (200).
      */
-    private fun run(id: String, request: DownloadRequest, resumeFrom: Long = 0) = launchJob(id, request) {
+    private fun run(id: String, request: DownloadRequest, resumeFrom: Long = 0, viaFetch: Boolean = false, stalls: Int = 0): Unit = launchJob(id, request) {
         val old = _log.value[id]
         val resuming = resumeFrom > 0 && request.statusCode == 206
         if (resuming && request.rangeStart != resumeFrom) {
@@ -400,21 +414,51 @@ class Downloader(
         update { it.progress(id, done, -1) }
         var lastReport = clock()
         val buffer = ByteArray(BUFFER)
-        request.stream.use { input ->
-            partials.open(id, append = resuming).use { out ->
-                while (true) {
-                    ensureActive()
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    out.write(buffer, 0, n)
-                    done += n
-                    val now = clock()
-                    if (now - lastReport >= REPORT_MS) {
-                        lastReport = now
-                        update { it.progress(id, done, -1) }
+        try {
+            request.stream.use { input ->
+                partials.open(id, append = resuming).use { out ->
+                    while (true) {
+                        ensureActive()
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        done += n
+                        val now = clock()
+                        if (now - lastReport >= REPORT_MS) {
+                            lastReport = now
+                            update { it.progress(id, done, -1) }
+                        }
                     }
                 }
             }
+        } catch (e: IOException) {
+            // The connection dropped (GeckoView reports "Unknown error", seen on an HTTP/2 mirror after a few
+            // hundred KB). Go on by itself from the bytes kept, with a ranged fetch; give up after three tries
+            // in a row that bring nothing new. A stream that dies before the first byte gets a fetch too, as the
+            // stream the page's own load handed over can fail where a fetch of the same address works.
+            val have = partials.length(id)
+            val progressed = done > resumeFrom
+            val nextStalls = if (progressed) 0 else stalls + 1
+            val usable = request.url.isNotEmpty() && nextStalls <= 3 && (have == 0L || (!request.isPrivate && validator != null))
+            if (!usable) {
+                note("no retry: done=$done kept=$have stalls=$stalls", e)
+                throw e
+            }
+            note("stream failed at $done bytes, going on from $have", e)
+            val headers = if (have > 0) mapOf("Range" to "bytes=$have-", "If-Range" to validator!!) else emptyMap()
+            request.close()
+            // The engine wants the main thread (this job runs on the IO dispatcher).
+            scope.launch {
+                engine.fetch(request.url, request.isPrivate, null, headers) { result ->
+                    result.onSuccess { fetched ->
+                        if (_log.value[id]?.status == DownloadStatus.Running) run(id, fetched, have, true, nextStalls) else fetched.close()
+                    }.onFailure { error ->
+                        keepOrDropPartial(id)
+                        update { it.fail(id, clock(), describe(error)) }
+                    }
+                }
+            }
+            return@launchJob
         }
         update { it.progress(id, done, -1) }
         // A connection that ends early reads as a normal end of stream: compare with what the server promised.
@@ -425,8 +469,13 @@ class Downloader(
         save(id, name, mime)
     }
 
-    /** Copies the finished partial file to the download folder and lists it as done. */
+    /**
+     * Copies the finished partial file to the download folder and lists it as done. If the user gave a hash
+     * meanwhile, the bytes are hashed on the way and the entry records whether it matched.
+     */
     private fun CoroutineScope.save(id: String, name: String, mime: String) {
+        val want = _log.value[id]?.expected
+        val digest = want?.let { java.security.MessageDigest.getInstance(it.kind.algorithm) }
         val created = sink.create(name, mime, settings.settings.value.downloadFolder)
         try {
             val buffer = ByteArray(BUFFER)
@@ -436,13 +485,17 @@ class Downloader(
                         ensureActive()
                         val n = input.read(buffer)
                         if (n < 0) break
+                        digest?.update(buffer, 0, n)
                         out.write(buffer, 0, n)
                     }
                 }
             }
             val uri = created.commit()
             partials.delete(id)
-            update { it.finish(id, clock(), created.name, uri) }
+            val verdict = if (want != null && digest != null) {
+                if (Checksums.hex(digest.digest()) == want.hex) ChecksumVerdict.Matches else ChecksumVerdict.Differs
+            } else null
+            update { it.finish(id, clock(), created.name, uri, verdict) }
         } catch (e: Throwable) {
             created.abort()
             throw e
@@ -463,6 +516,11 @@ class Downloader(
             val keep = r != null && !r.isPrivate && r.validator != null && r.status != DownloadStatus.Done
             if (!keep) partials.delete(id)
         }
+    }
+
+    // Unit tests have no Android log.
+    private fun note(message: String, error: Throwable) {
+        try { android.util.Log.w("EpicormickDL", message, error) } catch (_: Throwable) {}
     }
 
     private fun describe(error: Throwable): String = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName

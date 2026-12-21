@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.epicormick.browser.downloads.ChecksumVerdict
 import org.epicormick.browser.downloads.DownloadRecord
 import org.epicormick.browser.downloads.DownloadStatus
 
@@ -101,7 +102,10 @@ private fun DownloadRow(record: DownloadRecord, now: Long, downloader: Downloade
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var verify by remember { mutableStateOf(false) }
+    var expect by remember { mutableStateOf(false) }
     val done = record.status == DownloadStatus.Done
+    val meter = remember(record.id) { SpeedMeter() }
+    val speed = if (record.status == DownloadStatus.Running) meter.update(System.currentTimeMillis(), record.done) else null
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -123,11 +127,11 @@ private fun DownloadRow(record: DownloadRecord, now: Long, downloader: Downloade
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(record.fileName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
             Text(
-                text = statusLine(record, now),
+                text = statusLine(record, now, speed),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (record.status == DownloadStatus.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (record.status == DownloadStatus.Failed || record.verdict == ChecksumVerdict.Differs) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (record.status == DownloadStatus.Running) {
                 if (record.total > 0) {
@@ -138,8 +142,21 @@ private fun DownloadRow(record: DownloadRecord, now: Long, downloader: Downloade
             }
         }
         when (record.status) {
-            DownloadStatus.Running -> IconButton(onClick = { downloader.cancel(record.id) }) {
-                Icon(Icons.Default.Close, contentDescription = "Cancel download")
+            DownloadStatus.Running -> {
+                if (!record.isPrivate) {
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(record.expected?.let { "Checksum to verify (${it.kind.label})…" } ?: "Checksum to verify…") },
+                                onClick = { menu = false; expect = true },
+                            )
+                        }
+                    }
+                }
+                IconButton(onClick = { downloader.cancel(record.id) }) {
+                    Icon(Icons.Default.Close, contentDescription = "Cancel download")
+                }
             }
             DownloadStatus.Failed, DownloadStatus.Cancelled -> {
                 val resumable = downloader.canResume(record.id)
@@ -169,6 +186,7 @@ private fun DownloadRow(record: DownloadRecord, now: Long, downloader: Downloade
         }
     }
     if (verify) ChecksumDialog(record, onClose = { verify = false })
+    if (expect) ExpectedChecksumDialog(record, onSave = { downloader.expectChecksum(record.id, it) }, onClose = { expect = false })
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -180,11 +198,25 @@ private fun DownloadRow(record: DownloadRecord, now: Long, downloader: Downloade
     }
 }
 
-private fun statusLine(r: DownloadRecord, now: Long): String = when (r.status) {
-    DownloadStatus.Running ->
-        if (r.total > 0) "${formatSize(r.done)} of ${formatSize(r.total)} · ${(r.done * 100 / r.total).coerceIn(0, 100)}%"
+private fun statusLine(r: DownloadRecord, now: Long, speed: Long? = null): String = when (r.status) {
+    DownloadStatus.Running -> {
+        val head = if (r.total > 0) "${formatSize(r.done)} of ${formatSize(r.total)} · ${(r.done * 100 / r.total).coerceIn(0, 100)}%"
         else "${formatSize(r.done)} downloaded"
-    DownloadStatus.Done -> "${formatSize(r.total.coerceAtLeast(0))} · ${agoLabel(now, r.finishedAt)}"
+        listOfNotNull(
+            head,
+            speed?.takeIf { it > 0 }?.let(::formatSpeed),
+            if (r.total > 0) formatTimeLeft(r.total - r.done, speed) else null,
+            r.expected?.let { "${it.kind.label} to check" },
+        ).joinToString(" · ")
+    }
+    DownloadStatus.Done -> listOfNotNull(
+        "${formatSize(r.total.coerceAtLeast(0))} · ${agoLabel(now, r.finishedAt)}",
+        when (r.verdict) {
+            ChecksumVerdict.Matches -> "${r.expected?.kind?.label ?: "Checksum"} matches"
+            ChecksumVerdict.Differs -> "${r.expected?.kind?.label ?: "Checksum"} does NOT match: do not use this file"
+            null -> null
+        },
+    ).joinToString(" · ")
     DownloadStatus.Failed -> "Failed: ${r.error ?: "unknown error"}"
     DownloadStatus.Cancelled -> "Cancelled"
 }

@@ -19,7 +19,18 @@ enum class HashKind(val label: String, val algorithm: String, val hexLength: Int
     val weak: Boolean get() = this == Md5 || this == Sha1
 }
 
-class ExpectedChecksum(val kind: HashKind, val hex: String)
+data class ExpectedChecksum(val kind: HashKind, val hex: String) {
+    /** `SHA256:ab12…`, the form kept in the download list. Read back with [parse]. */
+    fun serialize(): String = kind.name + ":" + hex
+
+    companion object {
+        fun parse(text: String): ExpectedChecksum? {
+            val kind = HashKind.entries.firstOrNull { it.name == text.substringBefore(':') } ?: return null
+            val hex = text.substringAfter(':', "")
+            return if (hex.length == kind.hexLength && hex.all { it in '0'..'9' || it in 'a'..'f' }) ExpectedChecksum(kind, hex) else null
+        }
+    }
+}
 
 object Checksums {
     private val HEX = Regex("\\b[0-9a-fA-F]+\\b")
@@ -58,6 +69,8 @@ object Checksums {
             total += n
             onProgress(total)
         }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        return hex(digest.digest())
     }
+
+    fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
 }
