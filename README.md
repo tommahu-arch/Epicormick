@@ -52,7 +52,7 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
-### 0.0.29 (not yet published)
+### 0.0.29
 
 - **uBlock Origin's "page blocked" screen now shows.** When uBlock blocks a whole page (a click tracker in an email
   link, for one) it cancels the request and moves the tab to its own warning screen. Epicormick ignored that move,
@@ -76,9 +76,10 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
   licences dialog.
 - **Libraries raised.** Guava (fixes that vulnerability), Compose 1.13.1, activity-compose, core-ktx, ZXing 3.6.0,
   Google Play Services and other AndroidX libraries moved to their newest stable releases. The Kotlin standard
-  library stays with the compiler. Built, unit tested and lint-checked; the app was not exercised beyond the two
-  screens above, so use it a little before publishing.
-- Built and unit tested; the three download changes were not tried by hand.
+  library moved to 2.5.0 with the compiler. Built, unit tested and lint-checked; the app was exercised only as far as
+  the two screens above, so report anything that misbehaves (sync, QR code, downloads, split view, passkeys).
+- **Filter chips on Software dependencies:** All, Issues, and one chip per status, with counts.
+- The three download changes were built and unit tested but not tried by hand.
 
 ### 0.0.28
 

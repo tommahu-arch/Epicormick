@@ -611,7 +611,7 @@ requires a certificate (should show a TLS error instead of hanging); whether the
 the first freeze (3 min of CPU, all other threads idle) comes back: it may be a separate Gecko bug. Not built: client
 certificate import and a chooser dialog **(proposed: only if wanted)**.
 
-**0.0.29 (test build, not published; on branch `fix/download-service-timeout`)**:
+**v0.0.29 published (2026-12-21)**, on Thomas's go-ahead, before a full hand test of the library upgrades (Kotlin 2.5.0, Compose 1.13.1, Play Services):
 - uBlock Origin's page-blocked screen (Thomas, 2026-12-21: a La Poste click-tracker link, `t.notif-colissimo-laposte.info`,
   a genuine domain of La Poste's, opened a blank tab with no warning). The cause was the missing tab delegate (see Ad
   blocking). Seen on the tablet over adb: the screen names the filter (`||t.notif-colissimo-laposte.info^`, Peter Lowe's
