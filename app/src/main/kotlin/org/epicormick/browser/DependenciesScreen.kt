@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +76,12 @@ fun DependenciesScreen(
             .sortedWith(compareBy({ it.second?.status(now)?.ordinal ?: DependencyStatus.entries.size }, { it.first.name }))
     }
     val busy = checks.checking || engineUpdate.checking
+    // Statuses picked in the filter chips; none picked shows everything. The key is null for "not checked".
+    var picked by remember { mutableStateOf(emptySet<DependencyStatus?>()) }
+    val counts = remember(rows) { rows.groupingBy { it.second?.status(now) }.eachCount() }
+    // A pick that no longer matches any library (after a new check) must not leave an empty list behind.
+    val active = picked.filter { it in counts }.toSet()
+    val shown = if (active.isEmpty()) rows else rows.filter { it.second?.status(now) in active }
 
     Column(
         modifier = modifier
@@ -101,6 +110,11 @@ fun DependenciesScreen(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
                 )
+                if (counts.size > 1) {
+                    StatusFilter(counts, active, onPick = { st -> picked = if (st in active) active - st else active + st }, onIssues = {
+                        picked = issueStatuses.filter { it in counts }.toSet()
+                    }, onAll = { picked = emptySet() })
+                }
                 if (rows.isEmpty()) {
                     Text(
                         if (checks.loaded) "No list of libraries in this build." else "Reading the list\u2026",
@@ -108,7 +122,7 @@ fun DependenciesScreen(
                         modifier = Modifier.padding(16.dp),
                     )
                 }
-                rows.forEach { (dependency, result) -> LibraryRow(dependency, result, now, dateFormat) }
+                shown.forEach { (dependency, result) -> LibraryRow(dependency, result, now, dateFormat) }
             }
             Text(
                 text = "Only library names and versions leave the device: to Google's, Maven Central's and JitPack's repositories " +
@@ -116,6 +130,46 @@ fun DependenciesScreen(
                     "listed with them. uBlock Origin has its own check, under Extensions.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** What needs a look: everything except "up to date" and "complete". */
+private val issueStatuses = listOf(
+    DependencyStatus.Vulnerable, DependencyStatus.Obsolete, DependencyStatus.Update,
+    DependencyStatus.HeldBack, DependencyStatus.Unknown, null,
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StatusFilter(
+    counts: Map<DependencyStatus?, Int>,
+    active: Set<DependencyStatus?>,
+    onPick: (DependencyStatus?) -> Unit,
+    onIssues: () -> Unit,
+    onAll: () -> Unit,
+) {
+    val order = DependencyStatus.entries + listOf(null)
+    val issues = issueStatuses.filter { it in counts }.toSet()
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        FilterChip(selected = active.isEmpty(), onClick = onAll, label = { Text("All (${counts.values.sum()})") })
+        if (issues.isNotEmpty() && issues.size < counts.size) {
+            FilterChip(
+                selected = active == issues,
+                onClick = onIssues,
+                label = { Text("Issues (${issues.sumOf { counts.getValue(it) }})") },
+            )
+        }
+        order.filter { it in counts }.forEach { st ->
+            FilterChip(
+                selected = st in active,
+                onClick = { onPick(st) },
+                label = { Text("${statusLabel(st)} (${counts.getValue(st)})") },
+                leadingIcon = { Box(Modifier.size(8.dp).background(statusColor(st), CircleShape)) },
             )
         }
     }

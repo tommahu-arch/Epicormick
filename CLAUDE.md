@@ -645,6 +645,9 @@ certificate import and a chooser dialog **(proposed: only if wanted)**.
   years: Thomas agreed). Rerun the screen after each dependency change and raise what it lists; constraints are
   needed only while a library pulls an older version. `gradle/verification-metadata.xml` was regenerated.
   A saved check made for another build counts as due (the app was updated), so the first open after an update checks. `play-services-fido` and `play-services-auth` carry a note about the licence list. About is
+  Filter chips above the list (`StatusFilter`: All, Issues, then one chip per status present, with counts; several can
+  be picked, none picked shows all; "Issues" is vulnerable, obsolete, update, held back, unknown, not checked; Thomas,
+  2026-12-21). Tried on the tablet: the chips and one filter; "Issues" has no library to show yet.
   now cards (icon and name, version, GitHub, licences dialog, privacy policy, Software dependencies, credits); links open
   in a new tab. Not tried by hand: the links and the licences dialog.
 - `DownloadService` is a `specialUse` foreground service (manifest `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`, permission
