@@ -637,9 +637,11 @@ certificate import and a chooser dialog **(proposed: only if wanted)**.
   behind because Gradle picks the lowest version a library asks for. Done the same day (Thomas: ok): the `constraints`
   block at the top of `dependencies` in `app/build.gradle.kts` raises 33 transitive libraries to their newest stable
   release (Guava 33.8.0-android, kotlinx-serialization 1.13.0, play-services, AndroidX), the catalog moves the Compose
-  BOM to 2026.12.00 (Compose 1.13.1), activity-compose 1.13.1, core-ktx 1.20.0 and ZXing 3.6.0; the Kotlin standard
-  library (and its empty -jdk7/-jdk8 shells) is held back in `dependencyPins` because it follows the compiler (2.4.x);
-  `androidx.arch.core` and `androidx.interpolator` are marked complete in `dependencyFinals` (nothing published for 3
+  BOM to 2026.12.00 (Compose 1.13.1), activity-compose 1.13.1, core-ktx 1.20.0 and ZXing 3.6.0; the Kotlin compiler
+  and standard library moved to 2.5.0 (Thomas: go ahead; it built, passed the unit tests and lint, and was installed
+  on the tablet), and the empty `kotlin-stdlib-jdk7` and `-jdk8` shells are excluded in `app/build.gradle.kts`
+  (`configurations.configureEach`; their classes have been in kotlin-stdlib since Kotlin 1.8); `dependencyPins` is empty
+  again; `androidx.arch.core` and `androidx.interpolator` are marked complete in `dependencyFinals` (nothing published for 3
   years: Thomas agreed). Rerun the screen after each dependency change and raise what it lists; constraints are
   needed only while a library pulls an older version. `gradle/verification-metadata.xml` was regenerated.
   A saved check made for another build counts as due (the app was updated), so the first open after an update checks. `play-services-fido` and `play-services-auth` carry a note about the licence list. About is

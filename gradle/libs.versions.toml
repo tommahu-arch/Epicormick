@@ -1,6 +1,6 @@
 [versions]
 agp = "9.4.1"
-kotlin = "2.4.20"
+kotlin = "2.5.0"
 # Checked on maven.mozilla.org 2026-12-16 (latest release at that date)
 geckoview = "162.0.20261214154921"
 composeBom = "2026.12.00"

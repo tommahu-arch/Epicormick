@@ -70,12 +70,7 @@ val dependencyNotes = mapOf(
 )
 
 /** Versions held back on purpose, with the reason. None yet. */
-val dependencyPins = mapOf(
-    "org.jetbrains.kotlin:kotlin-stdlib" to "Follows the Kotlin compiler (2.4.x); raising it means moving the compiler to 2.5, a step of its own.",
-    "org.jetbrains.kotlin:kotlin-stdlib-common" to "Follows the Kotlin compiler (2.4.x); see kotlin-stdlib.",
-    "org.jetbrains.kotlin:kotlin-stdlib-jdk7" to "An empty shell since Kotlin 1.8, merged into kotlin-stdlib; asked for by an old library.",
-    "org.jetbrains.kotlin:kotlin-stdlib-jdk8" to "An empty shell since Kotlin 1.8, merged into kotlin-stdlib; asked for by an old library.",
-)
+val dependencyPins = emptyMap<String, String>()
 
 /** Libraries nobody has published for three years that are complete rather than abandoned. */
 val dependencyFinals = mapOf(
@@ -84,6 +79,13 @@ val dependencyFinals = mapOf(
     "androidx.interpolator:interpolator" to "Complete: nothing published for three years; a small library with nothing left to add.",
     "com.caverock:androidsvg-aar" to "Complete: the last release was in 2019, and it only draws the SVG files the user picks.",
 )
+
+// kotlin-stdlib-jdk7 and -jdk8 have been empty since Kotlin 1.8 (their classes live in kotlin-stdlib); an old library
+// still asks for them, at versions that no longer exist for the current compiler. Left out of every configuration.
+configurations.configureEach {
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk7")
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk8")
+}
 
 android {
     namespace = "org.epicormick.browser"
@@ -148,8 +150,8 @@ android {
 
 dependencies {
     // Gradle picks the lowest version a library asks for, which leaves these years behind. Raised to the newest
-    // stable release (checked 2026-12-21, see Software dependencies). Compose follows its BOM; the Kotlin standard
-    // library follows the compiler: that one is held back (dependencyPins).
+    // stable release (checked 2026-12-21, see Software dependencies). Compose follows its BOM, the Kotlin standard
+    // library follows the compiler (libs.versions.toml).
     constraints {
         implementation("androidx.autofill:autofill:1.3.0")
         implementation("androidx.concurrent:concurrent-futures:1.3.0")
