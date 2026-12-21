@@ -164,6 +164,12 @@ uBlock Origin, enabled or disabled from the contextual menu.
 **(proposed)**
 - Install the Mozilla-signed add-on from addons.mozilla.org; do not vendor its source
 - The menu switch is global; per-site control stays in uBlock's own popup, which the app must display
+- A page uBlock blocks (strict blocking) shows uBlock's own "page blocked" screen (Go back, Proceed, "don't warn me
+  again about this site"), so there is no button of ours to trust a site. uBlock cancels the request and calls
+  `tabs.update` to move the tab to its `document-blocked.html`; GeckoView hands that to the app through a per-session
+  `WebExtension.SessionTabDelegate`, set in `GeckoAdBlocker.hook`. Without it the tab stops blank with no error and
+  no `onLoadError`, `onContentBlocked` or location change (seen 2026-12-21). Only web addresses and the extension's own
+  pages are loaded; anything else is refused.
 
 ### Cover your tracks (released in 0.0.16, 2026-12-09; not yet tried by hand)
 
@@ -574,7 +580,7 @@ code of the address. Not yet confirmed by hand: playback out of sight and with t
 
 **0.0.25 (test build, not published; tried by Thomas on the tablet 2026-12-17: a CachyOS ISO downloaded, SHA-256
 matched)**: downloads fail when the stream ends before `Content-Length` (not checked when `Content-Encoding` is set);
-`DownloadService` (foreground, `dataSync`) keeps the network while a download runs, with a progress notification and
+`DownloadService` (foreground, `dataSync`; `specialUse` since 0.0.29) keeps the network while a download runs, with a progress notification and
 Cancel (`downloadLines` unit tested; private downloads name nothing). Not checked: that it survives the screen off for
 minutes, the notification without the notification permission. Exit does not cancel downloads **(proposed)**.
 
@@ -604,6 +610,24 @@ phone (log: page loads, no certificate prompt, no `ClientAuthDialogService` erro
 requires a certificate (should show a TLS error instead of hanging); whether the Socket Thread seen at 100 % CPU in
 the first freeze (3 min of CPU, all other threads idle) comes back: it may be a separate Gecko bug. Not built: client
 certificate import and a chooser dialog **(proposed: only if wanted)**.
+
+**0.0.29 (test build, not published; on branch `fix/download-service-timeout`)**:
+- uBlock Origin's page-blocked screen (Thomas, 2026-12-21: a La Poste click-tracker link, `t.notif-colissimo-laposte.info`,
+  a genuine domain of La Poste's, opened a blank tab with no warning). The cause was the missing tab delegate (see Ad
+  blocking). Seen on the tablet over adb: the screen names the filter (`||t.notif-colissimo-laposte.info^`, Peter Lowe's
+  list) and Proceed loads the page, redirects included. Not tried: "Don't warn me again", Go back, a blocked page in a
+  private tab or in split view. A generic "load stopped, no reason" error page was built and dropped: a tracking-protection
+  guess it was based on was wrong, and it risked firing on downloads. The address bar shows the long `moz-extension://`
+  address while the screen is up (not changed).
+- `DownloadService` is a `specialUse` foreground service (manifest `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`, permission
+  `FOREGROUND_SERVICE_SPECIAL_USE`): `dataSync` is cut off by Android after a few hours a day, within seconds on
+  Android 17. `POST_NOTIFICATIONS` is asked once, when a download starts (a refusal is respected).
+- Speed and time left (`SpeedMeter`, `formatSpeed`, `formatTimeLeft` in `TransferText.kt`) in the downloads list and
+  the notification. A running download's menu has "Checksum to verify…" (`ExpectedChecksum`, `ExpectedChecksumDialog`,
+  `Downloader.expectChecksum`); the digest is computed while the file is written and the row shows
+  `ChecksumVerdict.Matches` or `Differs` when it ends. The downloads list format is unchanged in name; check that an
+  older file still reads. Not tried by hand: any of these download changes. Unit tests pass (`testDebugUnitTest`,
+  `:core-tree:test`); lint and the release build were not run.
 
 ## To confirm
 

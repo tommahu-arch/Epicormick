@@ -52,6 +52,22 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.29 (not yet published)
+
+- **uBlock Origin's "page blocked" screen now shows.** When uBlock blocks a whole page (a click tracker in an email
+  link, for one) it cancels the request and moves the tab to its own warning screen. Epicormick ignored that move,
+  so the tab stayed blank with nothing said. The screen names the filter and its list and offers Go back, Proceed
+  and "Don't warn me again about this site". Seen on the tablet with a La Poste tracking link; Proceed took the tab
+  on to the page. Not tried: the "don't warn me again" box and Go back.
+- **Downloads keep running in the background on Android 17.** The download service was a data-sync service, which
+  Android cuts off after a few hours a day (within seconds on Android 17). It is now a special-use service.
+- **Download progress shows speed and time left,** in the downloads list and in the notification. Android 13 and
+  later ask once, when a download starts, to allow notifications; a refusal is respected.
+- **Checksum to verify while a download runs:** a running download's menu takes the hash from the download page
+  (the hash, its line or a whole SHA256SUMS text). When the download ends the row says whether it matches, and warns
+  not to use the file when it does not. Not applied to private downloads.
+- Built and unit tested; the three download changes were not tried by hand.
+
 ### 0.0.28
 
 - **Pages no longer hang when a site asks for a client certificate.** Some sites (carrefour.fr, for one) ask the
