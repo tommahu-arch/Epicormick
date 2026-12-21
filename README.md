@@ -72,8 +72,12 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
   screen if the last check is a day old, or when you press refresh; never in the background). The ⋮ entry shows a
   warning triangle while the engine is old or a library is vulnerable or has an unheld update. About is now a set of
   cards: icon and name, version, GitHub, licences, privacy policy, credits. Tried on the tablet: both screens, the
-  check (it finds a real vulnerability in the Guava version Epicormick is built with). Not tried: the links, the
+  check (it found a real vulnerability in the Guava version Epicormick was built with). Not tried: the links, the
   licences dialog.
+- **Libraries raised.** Guava (fixes that vulnerability), Compose 1.13.1, activity-compose, core-ktx, ZXing 3.6.0,
+  Google Play Services and other AndroidX libraries moved to their newest stable releases. The Kotlin standard
+  library stays with the compiler. Built, unit tested and lint-checked; the app was not exercised beyond the two
+  screens above, so use it a little before publishing.
 - Built and unit tested; the three download changes were not tried by hand.
 
 ### 0.0.28

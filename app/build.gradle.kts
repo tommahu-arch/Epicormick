@@ -70,10 +70,18 @@ val dependencyNotes = mapOf(
 )
 
 /** Versions held back on purpose, with the reason. None yet. */
-val dependencyPins = emptyMap<String, String>()
+val dependencyPins = mapOf(
+    "org.jetbrains.kotlin:kotlin-stdlib" to "Follows the Kotlin compiler (2.4.x); raising it means moving the compiler to 2.5, a step of its own.",
+    "org.jetbrains.kotlin:kotlin-stdlib-common" to "Follows the Kotlin compiler (2.4.x); see kotlin-stdlib.",
+    "org.jetbrains.kotlin:kotlin-stdlib-jdk7" to "An empty shell since Kotlin 1.8, merged into kotlin-stdlib; asked for by an old library.",
+    "org.jetbrains.kotlin:kotlin-stdlib-jdk8" to "An empty shell since Kotlin 1.8, merged into kotlin-stdlib; asked for by an old library.",
+)
 
 /** Libraries nobody has published for three years that are complete rather than abandoned. */
 val dependencyFinals = mapOf(
+    "androidx.arch.core:core-common" to "Complete: nothing published for three years; a small library with nothing left to add.",
+    "androidx.arch.core:core-runtime" to "Complete: nothing published for three years; a small library with nothing left to add.",
+    "androidx.interpolator:interpolator" to "Complete: nothing published for three years; a small library with nothing left to add.",
     "com.caverock:androidsvg-aar" to "Complete: the last release was in 2019, and it only draws the SVG files the user picks.",
 )
 
@@ -139,6 +147,44 @@ android {
 }
 
 dependencies {
+    // Gradle picks the lowest version a library asks for, which leaves these years behind. Raised to the newest
+    // stable release (checked 2026-12-21, see Software dependencies). Compose follows its BOM; the Kotlin standard
+    // library follows the compiler: that one is held back (dependencyPins).
+    constraints {
+        implementation("androidx.autofill:autofill:1.3.0")
+        implementation("androidx.concurrent:concurrent-futures:1.3.0")
+        implementation("androidx.customview:customview:1.2.0")
+        implementation("androidx.customview:customview-poolingcontainer:1.1.0")
+        implementation("androidx.exifinterface:exifinterface:1.4.2")
+        implementation("androidx.fragment:fragment:1.9.2")
+        implementation("androidx.graphics:graphics-shapes:1.1.0")
+        implementation("androidx.graphics:graphics-shapes-android:1.1.0")
+        implementation("androidx.loader:loader:1.2.0")
+        implementation("androidx.navigationevent:navigationevent:1.2.0")
+        implementation("androidx.navigationevent:navigationevent-android:1.2.0")
+        implementation("androidx.navigationevent:navigationevent-compose:1.2.0")
+        implementation("androidx.navigationevent:navigationevent-compose-android:1.2.0")
+        implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+        implementation("androidx.startup:startup-runtime:1.2.0")
+        implementation("androidx.tracing:tracing:2.0.5")
+        implementation("androidx.versionedparcelable:versionedparcelable:1.2.1")
+        implementation("androidx.viewpager:viewpager:1.1.0")
+        implementation("androidx.window:window:1.5.1")
+        implementation("androidx.window:window-core:1.5.1")
+        implementation("androidx.window:window-core-android:1.5.1")
+        implementation("com.google.android.gms:play-services-auth-api-phone:18.3.1")
+        implementation("com.google.android.gms:play-services-auth-base:18.3.4")
+        implementation("com.google.android.gms:play-services-base:18.11.1")
+        implementation("com.google.android.gms:play-services-basement:18.12.1")
+        implementation("com.google.android.gms:play-services-tasks:18.4.1")
+        implementation("com.google.guava:failureaccess:1.0.3")
+        implementation("com.google.guava:guava:33.8.0-android")
+        implementation("org.jetbrains:annotations:26.1.0")
+        implementation("org.jetbrains.kotlinx:kotlinx-serialization-core:1.13.0")
+        implementation("org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.13.0")
+        implementation("org.jspecify:jspecify:1.0.1")
+        implementation("org.yaml:snakeyaml:2.7")
+    }
     implementation(project(":engine"))
     implementation(project(":core-tree"))
     implementation(libs.coroutines.android)

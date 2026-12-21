@@ -633,11 +633,16 @@ certificate import and a chooser dialog **(proposed: only if wanted)**.
   unknown > complete > up to date. The answer is kept in `files/dependency_check.json`; a check runs when the screen
   opens and the last one is a day old, or on refresh, never in the background (`PRIVACY.md` says so). If every lookup
   fails the old answer stays; if only OSV fails the screen says so instead of showing "none". Seen on the tablet:
-  Guava 33.3.1-android is vulnerable (GHSA-xxph-c9ww-hj94, confirmed against OSV); many AndroidX libraries are one
-  patch release behind because Gradle picks the lowest version a library asks for (Matriarch raises them with a
-  constraints block: not done here), so the triangle will show until they are raised; `androidx.arch.core` and
-  `androidx.interpolator` show as obsolete (nothing published for 3 years) and are probably finished: mark them in
-  `dependencyFinals` if so. `play-services-fido` and `play-services-auth` carry a note about the licence list. About is
+  Guava 33.3.1-android was vulnerable (GHSA-xxph-c9ww-hj94, confirmed against OSV) and many AndroidX libraries were
+  behind because Gradle picks the lowest version a library asks for. Done the same day (Thomas: ok): the `constraints`
+  block at the top of `dependencies` in `app/build.gradle.kts` raises 33 transitive libraries to their newest stable
+  release (Guava 33.8.0-android, kotlinx-serialization 1.13.0, play-services, AndroidX), the catalog moves the Compose
+  BOM to 2026.12.00 (Compose 1.13.1), activity-compose 1.13.1, core-ktx 1.20.0 and ZXing 3.6.0; the Kotlin standard
+  library (and its empty -jdk7/-jdk8 shells) is held back in `dependencyPins` because it follows the compiler (2.4.x);
+  `androidx.arch.core` and `androidx.interpolator` are marked complete in `dependencyFinals` (nothing published for 3
+  years: Thomas agreed). Rerun the screen after each dependency change and raise what it lists; constraints are
+  needed only while a library pulls an older version. `gradle/verification-metadata.xml` was regenerated.
+  A saved check made for another build counts as due (the app was updated), so the first open after an update checks. `play-services-fido` and `play-services-auth` carry a note about the licence list. About is
   now cards (icon and name, version, GitHub, licences dialog, privacy policy, Software dependencies, credits); links open
   in a new tab. Not tried by hand: the links and the licences dialog.
 - `DownloadService` is a `specialUse` foreground service (manifest `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`, permission

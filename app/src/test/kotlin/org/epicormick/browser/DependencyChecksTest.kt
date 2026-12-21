@@ -140,6 +140,22 @@ class DependencyChecksTest {
         assertTrue(http.asked.size > askedAfterFirst)
     }
 
+    @Test fun aCheckMadeForAnOlderBuildIsDue() {
+        val file = File.createTempFile("deps", ".json").apply { deleteOnExit() }
+        val http = FakeHttp(mapOf("$central/com/google/zxing/core/maven-metadata.xml" to metadata("3.5.4", "3.6.0")))
+        checks(http, file) { 1_000_000L }.check()
+        val asked = http.asked.size
+        // The same library at another version: the saved answer is about a different build.
+        val updated = DependencyChecks(
+            { """[{"group":"com.google.zxing","name":"core","version":"3.6.0","direct":true}]""" },
+            file, DependencyChecker(http, Dispatchers.Unconfined), CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, { 1_000_500L },
+        )
+        assertEquals(0L, updated.state.value.checkedAt)
+        updated.check()
+        assertTrue(http.asked.size > asked)
+        assertEquals("3.6.0", updated.state.value.results.single().latest)
+    }
+
     @Test fun anOfflineCheckKeepsWhatWasKnown() {
         val file = File.createTempFile("deps", ".json").apply { deleteOnExit() }
         val good = FakeHttp(mapOf("$central/com/google/zxing/core/maven-metadata.xml" to metadata("3.5.4")))

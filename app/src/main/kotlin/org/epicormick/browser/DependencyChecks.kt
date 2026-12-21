@@ -203,10 +203,12 @@ class DependencyChecks(
                 deps to runCatching { DependencyFiles.parseSaved(file.readText(), deps) }.getOrNull()
             }
             list = deps
+            // A check made for other versions (the app was updated) no longer says anything about this build: due.
+            val covers = saved != null && deps.all { d -> saved.results.any { it.dependency.key == d.key } }
             _state.value = _state.value.copy(
                 libraries = deps,
                 results = saved?.results.orEmpty(),
-                checkedAt = saved?.checkedAt ?: 0,
+                checkedAt = if (covers) saved?.checkedAt ?: 0 else 0,
                 vulnerabilitiesUnknown = saved?.vulnerabilitiesUnknown ?: false,
                 loaded = true,
             )
