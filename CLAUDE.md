@@ -164,6 +164,12 @@ uBlock Origin, enabled or disabled from the contextual menu.
 **(proposed)**
 - Install the Mozilla-signed add-on from addons.mozilla.org; do not vendor its source
 - The menu switch is global; per-site control stays in uBlock's own popup, which the app must display
+- A page uBlock blocks (strict blocking) shows uBlock's own "page blocked" screen (Go back, Proceed, "don't warn me
+  again about this site"), so there is no button of ours to trust a site. uBlock cancels the request and calls
+  `tabs.update` to move the tab to its `document-blocked.html`; GeckoView hands that to the app through a per-session
+  `WebExtension.SessionTabDelegate`, set in `GeckoAdBlocker.hook`. Without it the tab stops blank with no error and
+  no `onLoadError`, `onContentBlocked` or location change (seen 2026-12-21). Only web addresses and the extension's own
+  pages are loaded; anything else is refused.
 
 ### Cover your tracks (released in 0.0.16, 2026-12-09; not yet tried by hand)
 
@@ -574,7 +580,7 @@ code of the address. Not yet confirmed by hand: playback out of sight and with t
 
 **0.0.25 (test build, not published; tried by Thomas on the tablet 2026-12-17: a CachyOS ISO downloaded, SHA-256
 matched)**: downloads fail when the stream ends before `Content-Length` (not checked when `Content-Encoding` is set);
-`DownloadService` (foreground, `dataSync`) keeps the network while a download runs, with a progress notification and
+`DownloadService` (foreground, `dataSync`; `specialUse` since 0.0.29) keeps the network while a download runs, with a progress notification and
 Cancel (`downloadLines` unit tested; private downloads name nothing). Not checked: that it survives the screen off for
 minutes, the notification without the notification permission. Exit does not cancel downloads **(proposed)**.
 
@@ -604,6 +610,55 @@ phone (log: page loads, no certificate prompt, no `ClientAuthDialogService` erro
 requires a certificate (should show a TLS error instead of hanging); whether the Socket Thread seen at 100 % CPU in
 the first freeze (3 min of CPU, all other threads idle) comes back: it may be a separate Gecko bug. Not built: client
 certificate import and a chooser dialog **(proposed: only if wanted)**.
+
+**v0.0.29 published (2026-12-21)**, on Thomas's go-ahead, before a full hand test of the library upgrades (Kotlin 2.5.0, Compose 1.13.1, Play Services):
+- uBlock Origin's page-blocked screen (Thomas, 2026-12-21: a La Poste click-tracker link, `t.notif-colissimo-laposte.info`,
+  a genuine domain of La Poste's, opened a blank tab with no warning). The cause was the missing tab delegate (see Ad
+  blocking). Seen on the tablet over adb: the screen names the filter (`||t.notif-colissimo-laposte.info^`, Peter Lowe's
+  list) and Proceed loads the page, redirects included. Not tried: "Don't warn me again", Go back, a blocked page in a
+  private tab or in split view. A generic "load stopped, no reason" error page was built and dropped: a tracking-protection
+  guess it was based on was wrong, and it risked firing on downloads. The address bar shows the long `moz-extension://`
+  address while the screen is up (not changed).
+- Software dependencies and About (Thomas, 2026-12-21, after Matriarch's Software dependencies screen and About page, which
+  were used as a reference only: Matriarch is GPL-3.0, so everything here is new Compose code). ⋮ > "Software
+  dependencies" (above About; the warning triangle moved there from About) shows the engine (GeckoView age and Mozilla's
+  newest release, `EngineUpdateChecker` unchanged) and every library of the build. `generate<Variant>DependencyList`
+  (`app/build.gradle.kts`) writes `assets/dependencies.json` from the variant's runtime classpath (GeckoView, BOMs and
+  Guava's empty placeholder left out); `dependencyNotes`, `dependencyPins` (versions held back on purpose, none yet) and
+  `dependencyFinals` (quiet for 3 years but complete) in that file go into it. `:core-tree` `deps` (`VersionComparator`,
+  `DependencyResult.status`, `DependencyLookup`, `DependencyFiles`; unit tested) and `:app` `DependencyChecker` /
+  `DependencyChecks` (`HttpURLConnection`, fake-tested) look libraries up: newest stable version in
+  `maven-metadata.xml` (Google, Maven Central, JitPack), a `<relocation>` in a direct library's newest POM, and OSV
+  `querybatch` plus `vulns/<id>`. Status: vulnerable > obsolete (moved, or nothing for 3 years) > update > held back >
+  unknown > complete > up to date. The answer is kept in `files/dependency_check.json`; a check runs when the screen
+  opens and the last one is a day old, or on refresh, never in the background (`PRIVACY.md` says so). If every lookup
+  fails the old answer stays; if only OSV fails the screen says so instead of showing "none". Seen on the tablet:
+  Guava 33.3.1-android was vulnerable (GHSA-xxph-c9ww-hj94, confirmed against OSV) and many AndroidX libraries were
+  behind because Gradle picks the lowest version a library asks for. Done the same day (Thomas: ok): the `constraints`
+  block at the top of `dependencies` in `app/build.gradle.kts` raises 33 transitive libraries to their newest stable
+  release (Guava 33.8.0-android, kotlinx-serialization 1.13.0, play-services, AndroidX), the catalog moves the Compose
+  BOM to 2026.12.00 (Compose 1.13.1), activity-compose 1.13.1, core-ktx 1.20.0 and ZXing 3.6.0; the Kotlin compiler
+  and standard library moved to 2.5.0 (Thomas: go ahead; it built, passed the unit tests and lint, and was installed
+  on the tablet), and the empty `kotlin-stdlib-jdk7` and `-jdk8` shells are excluded in `app/build.gradle.kts`
+  (`configurations.configureEach`; their classes have been in kotlin-stdlib since Kotlin 1.8); `dependencyPins` is empty
+  again; `androidx.arch.core` and `androidx.interpolator` are marked complete in `dependencyFinals` (nothing published for 3
+  years: Thomas agreed). Rerun the screen after each dependency change and raise what it lists; constraints are
+  needed only while a library pulls an older version. `gradle/verification-metadata.xml` was regenerated.
+  A saved check made for another build counts as due (the app was updated), so the first open after an update checks. `play-services-fido` and `play-services-auth` carry a note about the licence list. About is
+  Filter chips above the list (`StatusFilter`: All, Issues, then one chip per status present, with counts; several can
+  be picked, none picked shows all; "Issues" is vulnerable, obsolete, update, held back, unknown, not checked; Thomas,
+  2026-12-21). Tried on the tablet: the chips and one filter; "Issues" has no library to show yet.
+  now cards (icon and name, version, GitHub, licences dialog, privacy policy, Software dependencies, credits); links open
+  in a new tab. Not tried by hand: the links and the licences dialog.
+- `DownloadService` is a `specialUse` foreground service (manifest `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`, permission
+  `FOREGROUND_SERVICE_SPECIAL_USE`): `dataSync` is cut off by Android after a few hours a day, within seconds on
+  Android 17. `POST_NOTIFICATIONS` is asked once, when a download starts (a refusal is respected).
+- Speed and time left (`SpeedMeter`, `formatSpeed`, `formatTimeLeft` in `TransferText.kt`) in the downloads list and
+  the notification. A running download's menu has "Checksum to verify…" (`ExpectedChecksum`, `ExpectedChecksumDialog`,
+  `Downloader.expectChecksum`); the digest is computed while the file is written and the row shows
+  `ChecksumVerdict.Matches` or `Differs` when it ends. The downloads list format is unchanged in name; check that an
+  older file still reads. Not tried by hand: any of these download changes. Unit tests pass (`testDebugUnitTest`,
+  `:core-tree:test`); lint and the release build were not run.
 
 ## To confirm
 

@@ -107,6 +107,16 @@ class EpicormickApp : Application() {
         )
     }
 
+    /** The libraries of this build and what the last check found; a check runs when the screen is opened. */
+    val dependencyChecks: DependencyChecks by lazy {
+        DependencyChecks(
+            readList = { assets.open("dependencies.json").bufferedReader().use { it.readText() } },
+            file = File(filesDir, "dependency_check.json"),
+            checker = DependencyChecker(UrlDependencyHttp()),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        )
+    }
+
     val downloader: Downloader by lazy {
         Downloader(
             engine = engine,

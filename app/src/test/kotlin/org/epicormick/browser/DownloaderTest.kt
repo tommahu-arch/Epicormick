@@ -70,11 +70,15 @@ private class FetchEngine : BrowserEngine {
     val fetched = ArrayList<Triple<String, Boolean, String?>>()
     val fetchHeaders = ArrayList<Map<String, String>>()
     var next: Result<DownloadRequest> = Result.failure(IOException("HTTP 404"))
+    val queue = ArrayDeque<Result<DownloadRequest>>()
     override fun createTab(initialUri: String?, private: Boolean, userAgent: org.epicormick.browser.engine.UserAgentSpec, popup: Boolean): BrowserTab = throw UnsupportedOperationException()
     override fun fetch(url: String, private: Boolean, referrer: String?, headers: Map<String, String>, onResult: (Result<DownloadRequest>) -> Unit) {
         fetched += Triple(url, private, referrer)
         fetchHeaders += headers
-        onResult(next)
+        // One answer per fetch, then back to a failure: a retry must not get the same stream twice.
+        val answer = queue.removeFirstOrNull() ?: next
+        next = Result.failure(IOException("HTTP 404"))
+        onResult(answer)
     }
 }
 
@@ -300,13 +304,82 @@ class DownloaderTest {
 
         engine.next = Result.success(part(400))
         d.resume("d1")
-        assertEquals(mapOf("Range" to "bytes=400-", "If-Range" to etag), engine.fetchHeaders.single())
+        // The cut went on by itself first (and found nothing), then the button.
+        assertEquals(listOf(mapOf("Range" to "bytes=400-", "If-Range" to etag)), engine.fetchHeaders.drop(1))
+        assertEquals(mapOf("Range" to "bytes=400-", "If-Range" to etag), engine.fetchHeaders.first())
         val done = d.log.value.records.single()
         assertEquals(DownloadStatus.Done, done.status)
         assertEquals("d1", done.id)
         assertArrayEquals(body, sink.files.single().bytes.toByteArray())
         assertTrue(sink.files.single().committed)
         assertEquals(0, partials.ids().size)
+    }
+
+    // A download whose hash is typed after it has begun: the stream gives it just before the first bytes.
+    private fun downloadWithHashTyped(d: Downloader, expected: org.epicormick.browser.downloads.ExpectedChecksum?) {
+        val stream = object : InputStream() {
+            var pos = 0
+            override fun read(): Int = throw UnsupportedOperationException()
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (pos == 0) d.expectChecksum("d1", expected)
+                if (pos >= 1000) return -1
+                val n = minOf(len, 1000 - pos)
+                System.arraycopy(body, pos, b, off, n)
+                pos += n
+                return n
+            }
+        }
+        settings.setAskBeforeDownload(false)
+        d.offer(request(headers = headers1000(), stream = stream))
+    }
+
+    private fun sha256Of(bytes: ByteArray) = org.epicormick.browser.downloads.Checksums.hex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes))
+
+    @Test fun `a hash typed while downloading is checked when the file is whole`() {
+        val d = downloader()
+        downloadWithHashTyped(d, org.epicormick.browser.downloads.ExpectedChecksum(org.epicormick.browser.downloads.HashKind.Sha256, sha256Of(body)))
+        val r = d.log.value.records.single()
+        assertEquals(DownloadStatus.Done, r.status)
+        assertEquals(org.epicormick.browser.downloads.ChecksumVerdict.Matches, r.verdict)
+    }
+
+    @Test fun `a wrong hash is reported but the file is kept`() {
+        val d = downloader()
+        downloadWithHashTyped(d, org.epicormick.browser.downloads.ExpectedChecksum(org.epicormick.browser.downloads.HashKind.Sha256, "0".repeat(64)))
+        val r = d.log.value.records.single()
+        assertEquals(DownloadStatus.Done, r.status)
+        assertEquals(org.epicormick.browser.downloads.ChecksumVerdict.Differs, r.verdict)
+        assertEquals(1, sink.files.size)
+    }
+
+    @Test fun `no hash typed leaves no verdict`() {
+        val d = downloader()
+        downloadWithHashTyped(d, null)
+        assertNull(d.log.value.records.single().verdict)
+    }
+
+    @Test fun `a connection cut half way goes on by itself`() {
+        val d = downloader()
+        engine.next = Result.success(part(400))
+        cutOff(d)
+        assertEquals(mapOf("Range" to "bytes=400-", "If-Range" to etag), engine.fetchHeaders.single())
+        assertEquals(DownloadStatus.Done, d.log.value.records.single().status)
+        assertArrayEquals(body, sink.files.single().bytes.toByteArray())
+        assertEquals(0, partials.ids().size)
+    }
+
+    @Test fun `going on by itself gives up after tries that bring nothing`() {
+        val d = downloader()
+        // Every answer is a stream that dies at once.
+        val dead = { DownloadRequest("https://x.example/files/a.bin", mapOf("Content-Range" to "bytes 400-999/1000", "ETag" to etag), object : InputStream() {
+            override fun read(): Int = throw IOException("reset")
+            override fun read(b: ByteArray, off: Int, len: Int): Int = throw IOException("reset")
+        }, false, 206) }
+        repeat(3) { engine.queue += Result.success(dead()) }
+        cutOff(d)
+        assertEquals(DownloadStatus.Failed, d.log.value.records.single().status)
+        assertEquals(400L, partials.length("d1"))
+        assertTrue(d.canResume("d1"))
     }
 
     @Test fun `a server that sends the whole file again starts over`() {

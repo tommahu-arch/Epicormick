@@ -28,7 +28,14 @@ data class DownloadRecord(
     val error: String? = null,
     /** An ETag or Last-Modified the server gave: what a later resume is tied to. Null = the download cannot be resumed. */
     val validator: String? = null,
+    /** A hash the user gave while the file was coming; checked when it is whole. */
+    val expected: ExpectedChecksum? = null,
+    /** The result of that check, once the file is whole: null until then (or when no hash was given). */
+    val verdict: ChecksumVerdict? = null,
 )
+
+/** Whether the finished file's hash was the one the user gave. */
+enum class ChecksumVerdict { Matches, Differs }
 
 /**
  * The list of downloads, newest first. Immutable; every change returns a new log. Pure Kotlin on purpose.
@@ -72,10 +79,20 @@ class DownloadLog private constructor(val records: List<DownloadRecord>) {
         return DownloadLog(records.map { if (it.id == id) new else it })
     }
 
-    fun finish(id: String, nowMs: Long, fileName: String, uri: String): DownloadLog =
+    fun finish(id: String, nowMs: Long, fileName: String, uri: String, verdict: ChecksumVerdict? = null): DownloadLog =
         updateRunning(id) {
-            it.copy(status = DownloadStatus.Done, finishedAt = nowMs, fileName = fileName, uri = uri, total = it.done, error = null)
+            it.copy(status = DownloadStatus.Done, finishedAt = nowMs, fileName = fileName, uri = uri, total = it.done, error = null, verdict = verdict)
         }
+
+    /**
+     * Sets (or with null, removes) the hash to check once the file is whole. Not for a finished download: that one
+     * is checked from the list's "Verify checksum" instead.
+     */
+    fun expect(id: String, expected: ExpectedChecksum?): DownloadLog {
+        val old = get(id) ?: return this
+        if (old.status == DownloadStatus.Done) return this
+        return DownloadLog(records.map { if (it.id == id) it.copy(expected = expected) else it })
+    }
 
     fun fail(id: String, nowMs: Long, error: String): DownloadLog =
         updateRunning(id) { it.copy(status = DownloadStatus.Failed, finishedAt = nowMs, error = error) }
@@ -104,7 +121,9 @@ class DownloadLog private constructor(val records: List<DownloadRecord>) {
                 .append(escapeField(r.mimeType)).append('\t').append(r.total).append('\t').append(r.done).append('\t')
                 .append(r.status.name).append('\t').append(r.startedAt).append('\t').append(r.finishedAt).append('\t')
                 .append(escapeField(r.uri.orEmpty())).append('\t').append(escapeField(r.error.orEmpty())).append('\t')
-                .append(escapeField(r.validator.orEmpty())).append('\n')
+                .append(escapeField(r.validator.orEmpty())).append('\t')
+                .append(r.expected?.serialize().orEmpty()).append('\t')
+                .append(r.verdict?.name.orEmpty()).append('\n')
         }
     }
 
@@ -123,7 +142,8 @@ class DownloadLog private constructor(val records: List<DownloadRecord>) {
 
     companion object {
         const val MAX_RECORDS = 200
-        private const val HEADER = "epicormick-downloads 2"
+        private const val HEADER = "epicormick-downloads 3"
+        private const val HEADER_V2 = "epicormick-downloads 2"
         private const val HEADER_V1 = "epicormick-downloads 1"
         private val ID = Regex("[A-Za-z0-9_-]+")
 
@@ -137,12 +157,12 @@ class DownloadLog private constructor(val records: List<DownloadRecord>) {
          */
         fun parse(text: String): DownloadLog? {
             val lines = text.lines().filter { it.isNotEmpty() }
-            val version = when (lines.firstOrNull()) { HEADER -> 2; HEADER_V1 -> 1; else -> return null }
+            val version = when (lines.firstOrNull()) { HEADER -> 3; HEADER_V2 -> 2; HEADER_V1 -> 1; else -> return null }
             val result = ArrayList<DownloadRecord>()
             val seen = HashSet<String>()
             for (line in lines.drop(1)) {
                 val f = line.split('\t')
-                if (f.size != if (version == 2) 12 else 11) return null
+                if (f.size != when (version) { 3 -> 14; 2 -> 12; else -> 11 }) return null
                 val id = f[0]
                 if (!isValidId(id) || !seen.add(id)) return null
                 val status = DownloadStatus.entries.firstOrNull { it.name == f[6] } ?: return null
@@ -158,7 +178,9 @@ class DownloadLog private constructor(val records: List<DownloadRecord>) {
                     finishedAt = f[8].toLongOrNull() ?: return null,
                     uri = (unescapeField(f[9]) ?: return null).ifEmpty { null },
                     error = (unescapeField(f[10]) ?: return null).ifEmpty { null },
-                    validator = if (version == 2) (unescapeField(f[11]) ?: return null).ifEmpty { null } else null,
+                    validator = if (version >= 2) (unescapeField(f[11]) ?: return null).ifEmpty { null } else null,
+                    expected = if (version == 3) f[12].takeIf { it.isNotEmpty() }?.let { ExpectedChecksum.parse(it) ?: return null } else null,
+                    verdict = if (version == 3) f[13].takeIf { it.isNotEmpty() }?.let { v -> ChecksumVerdict.entries.firstOrNull { it.name == v } ?: return null } else null,
                 )
                 result += if (status == DownloadStatus.Running) {
                     record.copy(status = DownloadStatus.Failed, error = "Interrupted", finishedAt = record.startedAt)

@@ -130,3 +130,48 @@ fun ChecksumDialog(record: DownloadRecord, onClose: () -> Unit) {
         dismissButton = { TextButton(onClick = { job?.cancel(); onClose() }) { Text("Close") } },
     )
 }
+
+/**
+ * The hash to check once a download that is still coming is whole. Takes the same pastes as [ChecksumDialog]
+ * (the bare hash, its line, or a whole SHA256SUMS text); the result shows in the download's row when it ends.
+ */
+@Composable
+fun ExpectedChecksumDialog(record: DownloadRecord, onSave: (ExpectedChecksum?) -> Unit, onClose: () -> Unit) {
+    var text by remember { mutableStateOf(record.expected?.hex.orEmpty()) }
+    val expected: ExpectedChecksum? = remember(text) { Checksums.parseExpected(text, record.fileName) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Checksum to verify") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(record.fileName, style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("Hash from the download page") },
+                    supportingText = {
+                        Text(
+                            when {
+                                text.isBlank() -> "Paste the hash, its line, or the whole SHA256SUMS text. It is checked when the download ends."
+                                expected != null -> "${expected.kind.label} found."
+                                else -> "No single hash found. MD5, SHA-1, SHA-256 and SHA-512 are understood."
+                            },
+                        )
+                    },
+                    isError = text.isNotBlank() && expected == null,
+                    minLines = 2,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(expected); onClose() }, enabled = expected != null) { Text("Save") } },
+        dismissButton = {
+            if (record.expected != null) {
+                TextButton(onClick = { onSave(null); onClose() }) { Text("Remove") }
+            } else {
+                TextButton(onClick = onClose) { Text("Cancel") }
+            }
+        },
+    )
+}

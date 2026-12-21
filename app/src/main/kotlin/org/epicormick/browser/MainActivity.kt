@@ -34,6 +34,19 @@ class MainActivity : ComponentActivity() {
         val locationOk = results.keys.none { it in location } || results.filterKeys { it in location }.values.any { it }
         done(results.isNotEmpty() && others.values.all { it } && locationOk)
     }
+    // Android 13 and later show no notification until the user allows it: asked when a download starts, so its
+    // progress (size, speed, time left) can show. A refusal is respected; the downloads still run.
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private var askedNotifications = false
+
+    private fun askForNotificationsOnce() {
+        if (askedNotifications || android.os.Build.VERSION.SDK_INT < 33) return
+        askedNotifications = true
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     private val permissionRequester = AndroidPermissionRequester { permissions, onResult ->
         if (permissionResult != null) {
             onResult(false) // one at a time
@@ -74,6 +87,12 @@ class MainActivity : ComponentActivity() {
         // Made now, before any bookmark can change: see SyncManager's start.
         (application as EpicormickApp).sync
         (application as EpicormickApp).followDownloads()
+        lifecycleScope.launch {
+            (application as EpicormickApp).downloader.log
+                .map { it.running().isNotEmpty() }
+                .distinctUntilChanged()
+                .collect { if (it) askForNotificationsOnce() }
+        }
         // Not in Application.onCreate: that runs in every Gecko child process too, and must not start Gecko.
         // Pages the add-on wants to show (its dashboard) open as child tabs.
         val spaces = (application as EpicormickApp).spaces

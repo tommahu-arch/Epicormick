@@ -143,6 +143,25 @@ internal class GeckoAdBlocker(private val runtime: GeckoRuntime) : AdBlocker {
     }
 
     private fun hook(session: GeckoSession, ext: WebExtension) {
+        // uBlock blocks a page by cancelling the request and moving the tab (tabs.update) to its own
+        // "page blocked" screen, which offers to open the page anyway or trust the site. GeckoView leaves the
+        // move to the app: without this the tab just stops, with nothing said.
+        session.webExtensionController.setTabDelegate(ext, object : WebExtension.SessionTabDelegate {
+            override fun onUpdateTab(
+                extension: WebExtension,
+                session: GeckoSession,
+                details: WebExtension.UpdateTabDetails,
+            ): GeckoResult<AllowOrDeny> {
+                val url = details.url ?: return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+                val own = extension.metaData.baseUrl
+                val allowed = url.startsWith("https://", ignoreCase = true) ||
+                    url.startsWith("http://", ignoreCase = true) ||
+                    (own.isNotEmpty() && url.startsWith(own))
+                if (!allowed) return GeckoResult.fromValue(AllowOrDeny.DENY)
+                session.loadUri(url)
+                return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+            }
+        })
         session.webExtensionController.setActionDelegate(ext, object : WebExtension.ActionDelegate {
             override fun onBrowserAction(extension: WebExtension, session: GeckoSession?, action: WebExtension.Action) {
                 if (session == null) return
