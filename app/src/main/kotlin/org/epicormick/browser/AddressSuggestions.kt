@@ -26,12 +26,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.epicormick.browser.history.HistoryEntry
 
-/** Pages from the history that match what is being typed in the address bar. Tap one to open it. */
+/** One line under the address bar: a page, and whether it is a bookmark (shown with a star). */
+data class AddressSuggestion(val url: String, val title: String, val bookmark: Boolean)
+
+/** Bookmarks and history pages that match what is being typed in the address bar. Tap one to open it. */
 @Composable
 fun AddressSuggestions(
-    entries: List<HistoryEntry>,
+    entries: List<AddressSuggestion>,
     favicons: FaviconStore,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -53,7 +55,7 @@ fun AddressSuggestions(
                         Spacer(Modifier.size(20.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(entry.title.ifBlank { entry.url }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                        Text((if (entry.bookmark) "\u2605 " else "") + entry.title.ifBlank { entry.url }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
                         Text(
                             entry.url,
                             maxLines = 1,

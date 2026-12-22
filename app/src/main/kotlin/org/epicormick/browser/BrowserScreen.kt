@@ -567,10 +567,18 @@ private fun BrowserPane(
     // Set by the layout below: a narrow address bar shows its page buttons in a popup while it has the focus.
     var actionsShown by remember { mutableStateOf(false) }
     val visited by history.history.collectAsStateWithLifecycle()
-    val suggestions by produceState(emptyList<HistoryEntry>(), typedAddress, visited) {
+    val suggestions by produceState(emptyList<AddressSuggestion>(), typedAddress, visited, bookmarkTree) {
         val typed = typedAddress
         // Off the main thread: a long history takes a moment to search.
-        value = if (typed == null) emptyList() else withContext(Dispatchers.Default) { visited.suggest(typed, System.currentTimeMillis()) }
+        value = if (typed == null) emptyList() else withContext(Dispatchers.Default) {
+            // Bookmarks first, marked with a star; a history page that is also a bookmark appears once, as the bookmark.
+            val marked = bookmarkTree.suggest(typed).map { AddressSuggestion(it.url, it.title, true) }
+            val seen = marked.map { it.url }.toSet()
+            val past = visited.suggest(typed, System.currentTimeMillis())
+                .filter { it.url !in seen && bookmarkTree.findByUrl(it.url) == null }
+                .map { AddressSuggestion(it.url, it.title, false) }
+            (marked + past).take(8)
+        }
     }
     var linkPress by remember { mutableStateOf<LinkPress?>(null) }
     // The speed dial's search over all bookmark folders (null = closed).
