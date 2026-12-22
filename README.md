@@ -52,6 +52,11 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.30 (not yet published)
+
+- **GeckoView 162.0.20261218144139** (Firefox 162.0.2, a point release of the engine in 0.0.29). Built, unit tested and
+  lint-checked; not run on a device yet.
+
 ### 0.0.29
 
 - **uBlock Origin's "page blocked" screen now shows.** When uBlock blocks a whole page (a click tracker in an email
