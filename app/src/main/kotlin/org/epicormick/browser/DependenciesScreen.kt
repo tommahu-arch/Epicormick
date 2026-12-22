@@ -52,7 +52,7 @@ import org.epicormick.browser.deps.DependencyStatus
 import org.epicormick.browser.engine.EngineInfo
 
 /** The colour of the warnings about the engine and the libraries. */
-internal val WarningYellow = Color(0xFFFFC107)
+internal val WarningYellow = Color(0xFFDFC187)
 
 /**
  * Software dependencies: the browser engine (GeckoView, with its age and the newest release Mozilla has published)
