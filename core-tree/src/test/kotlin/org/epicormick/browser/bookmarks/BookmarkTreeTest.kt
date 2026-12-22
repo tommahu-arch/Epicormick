@@ -31,6 +31,20 @@ class BookmarkTreeTest {
         .addBookmark("e1", "eu", "Brussels", "https://eu.example/")
         .addFolder("tech", null, "Tech")
 
+    @Test fun `typing suggests bookmarks by address, host part, then words`() {
+        val t = BookmarkTree.INITIAL
+            .addBookmark("a", ROOT_ID, "Weather", "https://www.paper.example/today")
+            .addBookmark("b", ROOT_ID, "Mail", "https://mail.paper.example/")
+            .addBookmark("c", ROOT_ID, "The paper news", "https://other.example/")
+        assertEquals(listOf("a", "b", "c"), t.suggest("paper").map { it.id })
+        assertEquals(listOf("a", "b", "c"), t.suggest("https://www.paper").map { it.id })
+        assertEquals(listOf("a"), t.suggest("www.paper.example/to").map { it.id })
+        assertEquals(listOf("c"), t.suggest("paper news").map { it.id })
+        assertEquals(emptyList<String>(), t.suggest("  "))
+        assertEquals(emptyList<String>(), t.suggest("nothing"))
+        assertEquals(1, t.suggest("paper", limit = 1).size)
+    }
+
     @Test fun `a new speed dial has only Root`() {
         assertEquals("root[]", shape(BookmarkTree.INITIAL))
         assertEquals("Bookmarks", (BookmarkTree.INITIAL[ROOT_ID] as Item.Folder).title)

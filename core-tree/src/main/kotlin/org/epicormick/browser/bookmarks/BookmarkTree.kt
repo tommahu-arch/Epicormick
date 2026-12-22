@@ -114,6 +114,41 @@ class BookmarkTree private constructor(private val byId: Map<String, Item>) {
         return found.sortedBy { if (it.title.hasAll()) 0 else 1 }
     }
 
+    /**
+     * Up to [limit] bookmarks the user may be typing the address of, ranked like the history's suggestions: an
+     * address that starts with [typed] first, then a host with a part that starts with it, then bookmarks whose
+     * title or address contain every typed word. The scheme and a leading "www." are ignored. Tree order breaks ties.
+     */
+    fun suggest(typed: String, limit: Int = 6): List<Item.Bookmark> {
+        val query = bareAddress(typed.trim())
+        if (query.isEmpty()) return emptyList()
+        val words = query.split(Regex("\\s+"))
+        fun inOrder(parent: String?): List<Item> = children(parent).flatMap { listOf(it) + inOrder(it.id) }
+        return inOrder(null).filterIsInstance<Item.Bookmark>().mapNotNull { b ->
+            val address = bareAddress(b.url)
+            val rank = when {
+                address.startsWith(query, ignoreCase = true) -> 0
+                hostPartStarts(address, query) -> 1
+                words.all { b.url.contains(it, ignoreCase = true) || b.title.contains(it, ignoreCase = true) } -> 2
+                else -> return@mapNotNull null
+            }
+            rank to b
+        }.sortedBy { it.first }.take(limit).map { it.second }
+    }
+
+    private fun bareAddress(address: String): String {
+        var s = address
+        for (prefix in listOf("https://", "http://", "www.")) {
+            if (s.startsWith(prefix, ignoreCase = true)) s = s.substring(prefix.length)
+        }
+        return s
+    }
+
+    private fun hostPartStarts(address: String, query: String): Boolean {
+        val end = address.indexOf('/').let { if (it < 0) address.length else it }
+        return (1 until end).any { address[it - 1] == '.' && address.startsWith(query, it, ignoreCase = true) }
+    }
+
     /** Adds a folder as the last child of [parentId] (null = a new ribbon folder). */
     fun addFolder(id: String, parentId: String?, title: String, icon: String? = null): BookmarkTree {
         requireNewId(id)
