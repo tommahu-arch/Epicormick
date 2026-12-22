@@ -52,10 +52,13 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
-### 0.0.30 (not yet published)
+### 0.0.30
 
 - **GeckoView 162.0.20261218144139** (Firefox 162.0.2, a point release of the engine in 0.0.29). Built, unit tested and
-  lint-checked; not run on a device yet.
+  lint-checked; installed on the tablet, not yet tried by hand.
+- **Bookmarks in the address bar's suggestions:** while you type, matching bookmarks come first, marked with a star;
+  a page that is both a bookmark and in the history shows once, as the bookmark. Not yet tried by hand.
+- **Software dependencies:** the warning colour is now #DFC187.
 
 ### 0.0.29
 

@@ -611,8 +611,9 @@ requires a certificate (should show a TLS error instead of hanging); whether the
 the first freeze (3 min of CPU, all other threads idle) comes back: it may be a separate Gecko bug. Not built: client
 certificate import and a chooser dialog **(proposed: only if wanted)**.
 
-**0.0.30 (test build, not published; on branch `chore/geckoview-162-0-2`)**: GeckoView 162.0.20261218144139 (Thomas,
-2026-12-22: upgrade). Not yet run on a device; the experimental Gecko prefs (`ui.highlight`, `ui.accentcolor`,
+**v0.0.30 published (2026-12-22)**, on Thomas's go-ahead, before any hand test: GeckoView 162.0.20261218144139 (Thomas:
+upgrade); bookmarks in the address bar's suggestions with a star (`BookmarkTree.suggest`, `AddressSuggestion`); warning
+colour #DFC187. Not yet confirmed by hand; the experimental Gecko prefs (`ui.highlight`, `ui.accentcolor`,
 `security.default_personal_cert`) and the `SessionTabDelegate` are worth a look after the update.
 
 **v0.0.29 published (2026-12-21)**, on Thomas's go-ahead, before a full hand test of the library upgrades (Kotlin 2.5.0, Compose 1.13.1, Play Services):
