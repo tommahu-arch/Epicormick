@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.produceState
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -1616,7 +1617,14 @@ private fun AddressActions(
     onQr: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp, shadowElevation = 8.dp, modifier = modifier) {
+    // The accent outline keeps the bar visible over dark pages (Thomas, 2026-12-26).
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+        modifier = modifier,
+    ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 16.dp),
             modifier = Modifier.padding(horizontal = if (compact) 6.dp else 12.dp, vertical = 4.dp),
