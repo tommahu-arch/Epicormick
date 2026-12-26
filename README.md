@@ -52,6 +52,11 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.32
+
+- **Buttons under the address** (back, reload, forward, QR code) have a 1.5 dp outline in the accent colour, so they
+  show over dark pages. Not yet tried by hand.
+
 ### 0.0.31
 
 - **Clear address button:** always in the address bar, on phone and tablet; it empties the field and keeps the focus.
