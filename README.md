@@ -52,6 +52,13 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.31
+
+- **Clear address button:** always in the address bar, on phone and tablet; it empties the field and keeps the focus.
+- **QR code** moved to the buttons under the address (back, reload, forward), on every width.
+- **media3** libraries (pulled in by GeckoView) raised from 1.11.1 to 1.11.2. Built, unit tested and lint-checked;
+  not yet tried by hand.
+
 ### 0.0.30
 
 - **GeckoView 162.0.20261218144139** (Firefox 162.0.2, a point release of the engine in 0.0.29). Built, unit tested and

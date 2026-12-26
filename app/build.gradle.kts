@@ -98,8 +98,8 @@ android {
         applicationId = "org.epicormick.browser"
         minSdk = 29
         targetSdk = 36
-        versionCode = 30
-        versionName = "0.0.30"
+        versionCode = 31
+        versionName = "0.0.31"
         // Tablet only (CLAUDE.md); GeckoView is the arm64-v8a artifact.
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -162,6 +162,14 @@ dependencies {
         implementation("androidx.graphics:graphics-shapes:1.1.0")
         implementation("androidx.graphics:graphics-shapes-android:1.1.0")
         implementation("androidx.loader:loader:1.2.0")
+        implementation("androidx.media3:media3-common:1.11.2")
+        implementation("androidx.media3:media3-container:1.11.2")
+        implementation("androidx.media3:media3-database:1.11.2")
+        implementation("androidx.media3:media3-datasource:1.11.2")
+        implementation("androidx.media3:media3-decoder:1.11.2")
+        implementation("androidx.media3:media3-exoplayer:1.11.2")
+        implementation("androidx.media3:media3-exoplayer-hls:1.11.2")
+        implementation("androidx.media3:media3-extractor:1.11.2")
         implementation("androidx.navigationevent:navigationevent:1.2.0")
         implementation("androidx.navigationevent:navigationevent-android:1.2.0")
         implementation("androidx.navigationevent:navigationevent-compose:1.2.0")

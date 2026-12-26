@@ -44,6 +44,7 @@ Appears when a tab is selected. Top or bottom, set in Settings.
 - Tapping the address shows back, reload (`x` stops a load) and forward under it, in that order (Thomas, 2026-12-09;
   no reload button in the bar)
 - Bookmark the current page
+- Clear address button (Thomas, 2026-12-26): always shown at the end of the bar, phone and tablet; empties the field and keeps focus
 
 **(proposed)**
 - Initial default engine: DuckDuckGo
@@ -127,7 +128,7 @@ pause) fed by GeckoView's media session (`GeckoMedia`; `MediaTracker` and `media
 minutes after a pause **(proposed)**; closing the app or swiping it away pauses. Private tabs show "Media playing"
 only. No audio focus handling, headphone-unplug pause or seek controls **(proposed: later if wanted)**.
 
-QR code (Thomas, 2026-12-16; built, not yet tried): a button after share (our own glyph, `QrGlyph`; Thomas found
+QR code (Thomas, 2026-12-16; built, not yet tried): a button in the popup under the address, after forward on a wide bar and after share on a narrow one (moved there in 0.0.31, Thomas, 2026-12-26; our own glyph, `QrGlyph`; Thomas found
 Arcticons `qr.svg` barely recognisable at 24 dp) shows the page address as a QR code, black on white, in a dialog (`QrCode.kt`, ZXing core 3.5.4, Apache-2.0; unit tested by decoding).
 
 ### Speed dial (bookmarks)
@@ -664,6 +665,9 @@ colour #DFC187. Not yet confirmed by hand; the experimental Gecko prefs (`ui.hig
   `ChecksumVerdict.Matches` or `Differs` when it ends. The downloads list format is unchanged in name; check that an
   older file still reads. Not tried by hand: any of these download changes. Unit tests pass (`testDebugUnitTest`,
   `:core-tree:test`); lint and the release build were not run.
+
+**0.0.31 (test build, 2026-12-26)**: clear address button in the bar, QR code moved to the popup under the address (all
+widths), media3 1.11.2 (constraints in `app/build.gradle.kts`; GeckoView pulls 1.11.1). Not yet tried by hand.
 
 ## To confirm
 
