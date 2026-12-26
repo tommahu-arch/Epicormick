@@ -46,6 +46,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.selectAll
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -799,7 +800,6 @@ private fun BrowserPane(
             canBookmark = !blank,
             compact = compact,
             onShare = share,
-            onQr = showQr,
             onCopyUrl = copyUrl,
             onBookmark = bookmarkPage,
             onFocus = { addressFocused = it },
@@ -1438,7 +1438,6 @@ private fun AddressBar(
     canBookmark: Boolean,
     onBookmark: () -> Unit,
     onShare: () -> Unit,
-    onQr: () -> Unit,
     onCopyUrl: () -> Unit,
     focusRequester: FocusRequester,
     onSubmit: (String) -> Unit,
@@ -1586,11 +1585,9 @@ private fun AddressBar(
                     modifier = Modifier.size(24.dp),
                 )
             }
-            if (!compact) IconButton(onClick = onQr, enabled = canBookmark) {
-                QrGlyph(
-                    if (canBookmark) LocalContentColor.current else LocalContentColor.current.copy(alpha = 0.38f),
-                    Modifier.size(24.dp).semantics { contentDescription = "QR code" },
-                )
+            // Clear address: always there, on phone and tablet. The QR code is in AddressActions.
+            IconButton(onClick = { text.clearText(); focusRequester.requestFocus() }) {
+                Icon(Icons.Default.Close, contentDescription = "Clear address")
             }
         }
         }
@@ -1638,8 +1635,14 @@ private fun AddressActions(
             IconButton(onClick = onForward, enabled = canGoForward) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward")
             }
-            // A wide address bar has the rest itself; the speed dial has no page to save or share.
-            if (!compact || !page) return@Row
+            // A wide address bar has the rest itself, except the QR code; the speed dial has no page to save or share.
+            if (!page) return@Row
+            if (!compact) {
+                IconButton(onClick = onQr) {
+                    QrGlyph(LocalContentColor.current, Modifier.size(24.dp).semantics { contentDescription = "QR code" })
+                }
+                return@Row
+            }
             if (reader != null) {
                 IconButton(onClick = onReader) {
                     CompositionLocalProvider(
