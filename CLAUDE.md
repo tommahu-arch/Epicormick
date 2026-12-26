@@ -666,7 +666,7 @@ colour #DFC187. Not yet confirmed by hand; the experimental Gecko prefs (`ui.hig
   older file still reads. Not tried by hand: any of these download changes. Unit tests pass (`testDebugUnitTest`,
   `:core-tree:test`); lint and the release build were not run.
 
-**0.0.31 (test build, 2026-12-26)**: clear address button in the bar, QR code moved to the popup under the address (all
+**v0.0.31 published (2026-12-26)**, on Thomas's go-ahead, before a hand test: clear address button in the bar, QR code moved to the popup under the address (all
 widths), media3 1.11.2 (constraints in `app/build.gradle.kts`; GeckoView pulls 1.11.1). Not yet tried by hand.
 
 ## To confirm
