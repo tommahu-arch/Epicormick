@@ -669,7 +669,7 @@ colour #DFC187. Not yet confirmed by hand; the experimental Gecko prefs (`ui.hig
 **v0.0.31 published (2026-12-26)**, on Thomas's go-ahead, before a hand test: clear address button in the bar, QR code moved to the popup under the address (all
 widths), media3 1.11.2 (constraints in `app/build.gradle.kts`; GeckoView pulls 1.11.1). Not yet tried by hand.
 
-**0.0.32 (test build, 2026-12-26)**: the buttons under the address have a 1.5 dp accent outline (Thomas): over a dark page
+**v0.0.32 published (2026-12-26)**, on Thomas's go-ahead: the buttons under the address have a 1.5 dp accent outline (Thomas): over a dark page
 they could not be seen. Not yet tried by hand.
 
 ## To confirm
