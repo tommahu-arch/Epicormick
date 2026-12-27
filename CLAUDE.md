@@ -131,6 +131,21 @@ only. No audio focus handling, headphone-unplug pause or seek controls **(propos
 QR code (Thomas, 2026-12-16; built, not yet tried): a button in the popup under the address, after forward on a wide bar and after share on a narrow one (moved there in 0.0.31, Thomas, 2026-12-26; our own glyph, `QrGlyph`; Thomas found
 Arcticons `qr.svg` barely recognisable at 24 dp) shows the page address as a QR code, black on white, in a dialog (`QrCode.kt`, ZXing core 3.5.4, Apache-2.0; unit tested by decoding).
 
+### Own certificate authorities (Thomas, 2026-12-27; on `feature/ca-certificates`, not yet tried on a device)
+
+GeckoView has no public way to add a CA to the browser itself. The one opening is `setEnterpriseRootsEnabled`, which
+trusts the CAs the user installed in Android (`AndroidCAStore`, aliases `user:`). Gecko treats every one of them as
+a trusted root, intermediates included, and an app cannot install one (Android 11+: Settings only).
+
+- Settings > Certificates: "Trust CAs installed on this device", **off by default** (Thomas); the installed CAs, root
+  or intermediate, with SHA-256; a button to Android's security settings.
+- The certificate warning page has "Review certificate": the chain the site sent, then a root CA file picked by the
+  user, accepted only if it is a root and the chain checks out against it with the site's own intermediates
+  (`CertificateAuthorities.kt`, unit tested). The user ticks that the fingerprint matches, the root is saved to
+  Downloads as `.crt`, and Android's settings open. There is no way past the warning and no per-site exception.
+- The warning page's link holds a random token, so a web page cannot open the review.
+- Epicormick stores only the switch. It is not backed up or synced **(proposed)**.
+
 ### Speed dial (bookmarks)
 
 Modelled on Vivaldi's Speed Dial: a grid of icons and folders, shown by default in every new tab.

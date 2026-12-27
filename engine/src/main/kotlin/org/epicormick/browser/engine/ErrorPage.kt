@@ -22,10 +22,11 @@ enum class LoadError(val heading: String, val advice: String) {
 
 /** The page shown in place of one that did not load. Self-contained: it loads nothing. */
 object ErrorPage {
-    fun html(error: LoadError, url: String): String {
+    fun html(error: LoadError, url: String, reviewLink: String? = null): String {
         val web = url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
         val host = if (web) url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#').substringAfterLast('@') else ""
-        val retry = if (web) "<p><a href=\"${escape(url)}\">Try again</a></p>" else ""
+        val review = reviewLink?.let { " <a class=\"other\" href=\"${escape(it)}\">Review certificate</a>" }.orEmpty()
+        val retry = if (web) "<p><a href=\"${escape(url)}\">Try again</a>$review</p>" else ""
         return """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(host.ifEmpty { error.heading })}</title>
@@ -35,6 +36,7 @@ body { font-family: sans-serif; max-width: 32em; margin: 18vh auto 0; padding: 0
 h1 { font-size: 1.5em; }
 .url { opacity: 0.7; font-size: 0.9em; }
 a { display: inline-block; padding: 10px 24px; border-radius: 24px; background: AccentColor; color: AccentColorText; text-decoration: none; }
+a.other { background: none; color: inherit; border: 1.5px solid AccentColor; margin-left: 8px; }
 </style></head>
 <body><h1>${escape(error.heading)}</h1><p>${escape(error.advice)}</p><p class="url">${escape(url)}</p>$retry</body></html>"""
     }

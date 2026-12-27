@@ -21,6 +21,9 @@ import org.epicormick.browser.sync.PCloudProvider
 import org.epicormick.browser.sync.UrlHttp
 
 class EpicormickApp : Application() {
+    /** The CAs installed in Android when last looked (SHA-256), to notice a change. */
+    var knownAuthorities: Set<String>? = null
+
     val engine: BrowserEngine by lazy {
         GeckoBrowserEngine(this).also { engine ->
             engine.info.version.substringBefore('.').toIntOrNull()?.let { UserAgents.firefoxMajor = it }
