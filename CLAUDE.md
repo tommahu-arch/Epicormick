@@ -131,7 +131,7 @@ only. No audio focus handling, headphone-unplug pause or seek controls **(propos
 QR code (Thomas, 2026-12-16; built, not yet tried): a button in the popup under the address, after forward on a wide bar and after share on a narrow one (moved there in 0.0.31, Thomas, 2026-12-26; our own glyph, `QrGlyph`; Thomas found
 Arcticons `qr.svg` barely recognisable at 24 dp) shows the page address as a QR code, black on white, in a dialog (`QrCode.kt`, ZXing core 3.5.4, Apache-2.0; unit tested by decoding).
 
-### Own certificate authorities (Thomas, 2026-12-27; on `feature/ca-certificates`; on the tablet the Review dialog opens)
+### Own certificate authorities (Thomas, 2026-12-27; released in 0.0.33; seen working on the tablet)
 
 GeckoView has no public way to add a CA to the browser itself. The one opening is `setEnterpriseRootsEnabled`, which
 trusts the CAs the user installed in Android (`AndroidCAStore`, aliases `user:`). Gecko treats every one of them as
@@ -147,7 +147,7 @@ a trusted root, intermediates included, and an app cannot install one (Android 1
 - Epicormick stores only the switch. It is not backed up or synced **(proposed)**.
 - Android has no SHA-3 signatures, and Thomas's root is signed RSA-SHA3-512 (seen 2026-12-28: it was refused as
   "intermediate"). The self-signature is now checked with Bouncy Castle. Gecko has no SHA-3 either (`pkixder.cpp`), so
-  it only works where nothing below the root is signed with SHA-3; whether it then loads is not yet confirmed.
+  it only works where nothing below the root is signed with SHA-3; the router page then loads (seen 2026-12-28).
 
 ### Speed dial (bookmarks)
 
@@ -689,6 +689,10 @@ widths), media3 1.11.2 (constraints in `app/build.gradle.kts`; GeckoView pulls 1
 
 **v0.0.32 published (2026-12-26)**, on Thomas's go-ahead: the buttons under the address have a 1.5 dp accent outline (Thomas): over a dark page
 they could not be seen. Not yet tried by hand.
+
+**v0.0.33 published (2026-12-28)**, on Thomas's go-ahead: own certificate authorities (see the product spec). Seen on
+the tablet in the debug build: the Review dialog, the root accepted, and the site loading with the switch on. Not
+tried: a CA installed while the app is running without a restart (not reported), a private tab, the release build.
 
 ## To confirm
 
