@@ -15,6 +15,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -116,6 +118,10 @@ class MainActivity : ComponentActivity() {
             app.settings.settings.map { it.cookiePolicy }.distinctUntilChanged().collect { app.engine.setCookiePolicy(it) }
         }
         lifecycleScope.launch {
+            app.settings.settings.map { it.trustDeviceCertificates }.distinctUntilChanged()
+                .collect { app.engine.setTrustDeviceCertificates(it) }
+        }
+        lifecycleScope.launch {
             app.settings.settings.map { it.textSize }.distinctUntilChanged().collect { app.engine.setTextSize(it) }
         }
         lifecycleScope.launch {
@@ -181,6 +187,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // A CA may have been installed or removed in Android's settings while we were away.
+        lifecycleScope.launch {
+            val app = application as EpicormickApp
+            val now = withContext(Dispatchers.IO) { installedAuthorities().map { sha256Of(it) }.toSet() }
+            if (app.knownAuthorities?.let { it != now } == true) app.engine.reloadDeviceCertificates()
+            app.knownAuthorities = now
+        }
         applySecure()
         (application as EpicormickApp).engineUpdates.check() // at most once a day
         (application as EpicormickApp).sync.requestSync() // does nothing while sync is off

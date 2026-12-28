@@ -35,6 +35,8 @@ data class AppSettings(
     val keepPageText: Boolean = true,
     /** Which cookies sites may keep. */
     val cookiePolicy: org.epicormick.browser.engine.CookiePolicy = org.epicormick.browser.engine.CookiePolicy.CrossSiteIsolated,
+    /** Also trust the certificate authorities installed in Android. Off by default; not backed up. */
+    val trustDeviceCertificates: Boolean = false,
     /** Light or dark. */
     val theme: ThemeMode = ThemeMode.System,
     /** The accent (ARGB), or null for the default of the light or dark theme. */
@@ -89,6 +91,7 @@ class SettingsStore(
             .firstOrNull { it.name == backing.getString(TRACKING_PROTECTION) } ?: org.epicormick.browser.engine.TrackingProtection.Standard,
         textSize = backing.getString(TEXT_SIZE)?.toIntOrNull()?.takeIf { it in TEXT_SIZES },
         cookiePolicy = cookiePolicyOf(backing.getString(COOKIE_POLICY)) ?: org.epicormick.browser.engine.CookiePolicy.CrossSiteIsolated,
+        trustDeviceCertificates = backing.getBoolean(TRUST_DEVICE_CERTIFICATES, false),
         theme = ThemeMode.entries.firstOrNull { it.name == backing.getString(THEME) } ?: ThemeMode.System,
         accentColor = AppColors.parse(backing.getString(ACCENT_COLOR)),
         barColor = AppColors.parse(backing.getString(BAR_COLOR)),
@@ -102,6 +105,11 @@ class SettingsStore(
         org.epicormick.browser.privacy.ClearChoice.parse(backing.getString(CLEAR_CHOICE))
 
     fun setClearChoice(choice: org.epicormick.browser.privacy.ClearChoice) = backing.put(CLEAR_CHOICE, choice.serialize())
+
+    fun setTrustDeviceCertificates(trust: Boolean) {
+        backing.put(TRUST_DEVICE_CERTIFICATES, trust)
+        _settings.value = _settings.value.copy(trustDeviceCertificates = trust)
+    }
 
     fun setCookiePolicy(policy: org.epicormick.browser.engine.CookiePolicy) {
         backing.put(COOKIE_POLICY, policy.name)
@@ -258,6 +266,7 @@ class SettingsStore(
         const val TRACKING_PROTECTION = "tracking_protection"
         const val TEXT_SIZE = "text_size"
         const val COOKIE_POLICY = "cookie_policy"
+        const val TRUST_DEVICE_CERTIFICATES = "trust_device_certificates"
         const val CLEAR_CHOICE = "clear_choice"
         const val TEXT_SIZE_SYSTEM = "system"
         const val START_PAGE = "start_page"

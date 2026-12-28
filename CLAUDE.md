@@ -131,6 +131,24 @@ only. No audio focus handling, headphone-unplug pause or seek controls **(propos
 QR code (Thomas, 2026-12-16; built, not yet tried): a button in the popup under the address, after forward on a wide bar and after share on a narrow one (moved there in 0.0.31, Thomas, 2026-12-26; our own glyph, `QrGlyph`; Thomas found
 Arcticons `qr.svg` barely recognisable at 24 dp) shows the page address as a QR code, black on white, in a dialog (`QrCode.kt`, ZXing core 3.5.4, Apache-2.0; unit tested by decoding).
 
+### Own certificate authorities (Thomas, 2026-12-27; released in 0.0.33; seen working on the tablet)
+
+GeckoView has no public way to add a CA to the browser itself. The one opening is `setEnterpriseRootsEnabled`, which
+trusts the CAs the user installed in Android (`AndroidCAStore`, aliases `user:`). Gecko treats every one of them as
+a trusted root, intermediates included, and an app cannot install one (Android 11+: Settings only).
+
+- Settings > Certificates: "Trust CAs installed on this device", **off by default** (Thomas); the installed CAs, root
+  or intermediate, with SHA-256; a button to Android's security settings.
+- The certificate warning page has "Review certificate": the chain the site sent, then a root CA file picked by the
+  user, accepted only if it is a root and the chain checks out against it with the site's own intermediates
+  (`CertificateAuthorities.kt`, unit tested). The user ticks that the fingerprint matches, the root is saved to
+  Downloads as `.crt`, and Android's settings open. There is no way past the warning and no per-site exception.
+- The warning page's link holds a random token, so a web page cannot open the review.
+- Epicormick stores only the switch. It is not backed up or synced **(proposed)**.
+- Android has no SHA-3 signatures, and Thomas's root is signed RSA-SHA3-512 (seen 2026-12-28: it was refused as
+  "intermediate"). The self-signature is now checked with Bouncy Castle. Gecko has no SHA-3 either (`pkixder.cpp`), so
+  it only works where nothing below the root is signed with SHA-3; the router page then loads (seen 2026-12-28).
+
 ### Speed dial (bookmarks)
 
 Modelled on Vivaldi's Speed Dial: a grid of icons and folders, shown by default in every new tab.
@@ -671,6 +689,10 @@ widths), media3 1.11.2 (constraints in `app/build.gradle.kts`; GeckoView pulls 1
 
 **v0.0.32 published (2026-12-26)**, on Thomas's go-ahead: the buttons under the address have a 1.5 dp accent outline (Thomas): over a dark page
 they could not be seen. Not yet tried by hand.
+
+**v0.0.33 published (2026-12-28)**, on Thomas's go-ahead: own certificate authorities (see the product spec). Seen on
+the tablet in the debug build: the Review dialog, the root accepted, and the site loading with the switch on. Not
+tried: a CA installed while the app is running without a restart (not reported), a private tab, the release build.
 
 ## To confirm
 

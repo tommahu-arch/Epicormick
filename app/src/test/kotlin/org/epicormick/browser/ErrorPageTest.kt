@@ -20,6 +20,13 @@ class ErrorPageTest {
     }
 
     @Test
+    fun theReviewLinkIsOnlyThereWhenGiven() {
+        val page = ErrorPage.html(LoadError.Certificate, "https://router.lan/", "https://epicormick.invalid/review?1")
+        assertTrue("href=\"https://epicormick.invalid/review?1\"" in page)
+        assertFalse("Review certificate" in ErrorPage.html(LoadError.Certificate, "https://router.lan/"))
+    }
+
+    @Test
     fun theAddressCannotAddMarkup() {
         val page = ErrorPage.html(LoadError.UnknownHost, "https://x.test/\"><script>alert(1)</script>")
         assertFalse("<script>" in page)

@@ -91,6 +91,8 @@ data class TabState(
     val loading: Boolean = false,
     /** The address did not load and an error page shows in its place. */
     val loadFailed: Boolean = false,
+    /** The address whose certificate the user asked to review, from the warning page. */
+    val certificateReview: String? = null,
     /** 0..100 while [loading]. */
     val progress: Int = 0,
     val canGoBack: Boolean = false,
@@ -181,6 +183,9 @@ interface BrowserTab {
     var onLoadRequest: ((uri: String) -> Boolean)?
         get() = null
         set(_) {}
+
+    /** The review asked for in [TabState.certificateReview] is over. */
+    fun dismissCertificateReview() {}
 
     /**
      * Called with the visible text of the page (at most about 100,000 characters) once it has settled and again
@@ -283,6 +288,12 @@ interface BrowserEngine {
 
     /** Which cookies sites may keep, in classic and private tabs. Open pages need a reload to feel it. */
     fun setCookiePolicy(policy: CookiePolicy) {}
+
+    /** Also trust the certificate authorities the user installed in Android. */
+    fun setTrustDeviceCertificates(trust: Boolean) {}
+
+    /** The installed authorities changed: read them again, if they are trusted. */
+    fun reloadDeviceCertificates() {}
 
     /** Clears [what] for every site and all time. [onDone] (true = cleared) is called on the main thread. */
     fun clearData(what: EngineData, onDone: (Boolean) -> Unit) { onDone(true) }

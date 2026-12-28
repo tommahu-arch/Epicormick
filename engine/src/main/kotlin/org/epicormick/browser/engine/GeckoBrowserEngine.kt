@@ -103,6 +103,17 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
         }
     }
 
+    override fun setTrustDeviceCertificates(trust: Boolean) {
+        runtime.settings.setEnterpriseRootsEnabled(trust)
+    }
+
+    // Gecko reads Android's store when the setting is switched on, so switch it off and on.
+    override fun reloadDeviceCertificates() {
+        if (!runtime.settings.enterpriseRootsEnabled) return
+        runtime.settings.setEnterpriseRootsEnabled(false)
+        runtime.settings.setEnterpriseRootsEnabled(true)
+    }
+
     override fun setCookiePolicy(policy: CookiePolicy) {
         val behavior = when (policy) {
             CookiePolicy.CrossSiteIsolated -> ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
@@ -218,6 +229,16 @@ internal class GeckoTab(
 
     /** The error page last handed to the engine (a data: address). */
     private var errorPageUri: String? = null
+
+    /**
+     * The "Review" links of the certificate warnings shown in this tab, each with its failed address. Each link
+     * holds a random token, so a web page cannot open the review by navigating to one.
+     */
+    private val reviewLinks = mutableMapOf<String, String>()
+
+    override fun dismissCertificateReview() {
+        _state.update { it.copy(certificateReview = null) }
+    }
 
     private fun loadErrorOf(error: WebRequestError): LoadError {
         val found = when (error.code) {
@@ -352,7 +373,14 @@ internal class GeckoTab(
 
             override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String> {
                 val failed = uri.orEmpty()
-                val page = ErrorPage.html(loadErrorOf(error), failed).toByteArray()
+                val kind = loadErrorOf(error)
+                val review = if (kind == LoadError.Certificate && failed.startsWith("https://", ignoreCase = true)) {
+                    "https://epicormick.invalid/review-certificate?" + java.util.UUID.randomUUID()
+                } else {
+                    null
+                }
+                review?.let { reviewLinks[it] = failed }
+                val page = ErrorPage.html(kind, failed, review).toByteArray()
                 val data = "data:text/html;charset=utf-8;base64," + java.util.Base64.getEncoder().encodeToString(page)
                 errorPageUri = data
                 committedUrl = failed
@@ -361,6 +389,10 @@ internal class GeckoTab(
             }
 
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
+                reviewLinks[request.uri]?.let { failed ->
+                    _state.update { it.copy(certificateReview = failed) }
+                    return GeckoResult.deny()
+                }
                 val handler = onLoadRequest ?: return null
                 return if (handler(request.uri)) GeckoResult.deny() else null
             }

@@ -688,6 +688,16 @@ private fun BrowserPane(
             onSaveFile = { name, bytes -> downloader.saveGenerated(name, "application/x-pem-file", bytes, isPrivate) },
         ) { siteInfoOpen = false }
     }
+    state.certificateReview?.let { url ->
+        CertificateReviewDialog(
+            url = url,
+            trusting = appSettings.trustDeviceCertificates,
+            onTrust = settingsStore::setTrustDeviceCertificates,
+            onSaveFile = { name, bytes -> downloader.saveGenerated(name, "application/x-x509-ca-cert", bytes, isPrivate) },
+            onRetry = { tab.load(url) },
+            onDismiss = tab::dismissCertificateReview,
+        )
+    }
     if (coverTracksOpen) CoverTracksDialog(state.url, settingsStore, onReload = tab::reload) { coverTracksOpen = false }
     val permissionSite = org.epicormick.browser.permissions.SitePermissions.siteOf(state.url)
     val eye = permissionSite?.let {

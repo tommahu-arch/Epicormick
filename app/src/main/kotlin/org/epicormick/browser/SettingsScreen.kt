@@ -175,6 +175,9 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit, modifier: Modifier
         Section("Cookies and site data")
         CookieSettings(settings.cookiePolicy, store::setCookiePolicy)
 
+        Section("Certificates")
+        CertificateSettings(settings.trustDeviceCertificates, store::setTrustDeviceCertificates)
+
         Section("Tab search")
         SwitchRow(
             title = "Search inside pages",

@@ -8,6 +8,7 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
 
 ## Features
 
+- **Your own certificate authorities** (off by default): trust the CAs installed in Android, and review a refused certificate against your root.
 - **Tree tabs.** A tab opened from another becomes its child. Fold and unfold branches, drag to restructure, lock a tab or a branch, close a tab / a branch / all other branches, undo for every close, recently closed tabs. A magnifier at the top of the tree finds tabs by title, address or the text of their page, loaded or not.
 - **Islands.** A pill (tab count, new tab, private mode, home, menu) and an address bar with the search engine, uBlock Origin shield, site permissions eye, connection lock, reader view, bookmark, copy-address, share and QR code buttons. Audio and video keep playing with the app out of sight, with media controls in the notifications. Tapping the address shows back, reload and forward under it.
 - **Reader view**: the article alone, with text size, theme (auto, light, sepia, dark) and font, using Mozilla's Readability.
@@ -51,6 +52,14 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.33
+
+- **Your own certificate authorities** (optional, off by default): Settings > Certificates can make Epicormick trust
+  the CAs you installed in Android, and lists them with their SHA-256 fingerprints. The certificate warning page has
+  **Review certificate**: it shows the chain the site sent and checks a root CA file of yours against it before you
+  install that root. Android does not let an app install a CA, so that last step is done in Android's settings.
+  Tried on a Galaxy Tab S12 Ultra with a private root and intermediate.
 
 ### 0.0.32
 
