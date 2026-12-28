@@ -62,7 +62,7 @@ abstract class GenerateDependencyList : DefaultTask() {
 
 /** What the libraries are for, or worth knowing. Shown in the details of Software dependencies. */
 val dependencyNotes = mapOf(
-    "org.bouncycastle:bcprov-jdk18on" to "Argon2id for the sync password. Adds about 6 MB while shrinking is off.",
+    "org.bouncycastle:bcprov-jdk18on" to "Argon2id for the sync password, and signature checks on CAs. Adds about 6 MB while shrinking is off.",
     "com.google.zxing:core" to "Draws the QR code of an address. Encoder only, no camera.",
     "com.caverock:androidsvg-aar" to "Draws SVG pictures chosen as folder icons or backdrops.",
     "com.google.android.gms:play-services-auth" to "Google Drive sign-in for sync, and nothing else. Its licence is not on the list in CLAUDE.md: allowed by an exception (Thomas, 2026-12-09).",
@@ -197,6 +197,8 @@ dependencies {
     }
     implementation(project(":engine"))
     implementation(project(":core-tree"))
+    // Checks CA signatures Android cannot (SHA-3).
+    implementation(libs.bouncycastle)
     implementation(libs.coroutines.android)
     implementation(libs.play.services.auth) // Google Drive sign-in
     implementation(libs.androidsvg) // imported SVG folder icons

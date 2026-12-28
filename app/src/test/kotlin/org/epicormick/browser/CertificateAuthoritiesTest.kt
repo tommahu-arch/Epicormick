@@ -70,6 +70,16 @@ class CertificateAuthoritiesTest {
     }
 
     @Test
+    fun aRootSignedWithSha3IsARoot() {
+        val sha3 = load("sha3root")
+        assertTrue(isSelfSigned(sha3))
+        // Android has no SHA-3 signatures, so this is the check it relies on there.
+        assertTrue(signedBy(sha3, sha3.publicKey))
+        assertFalse(signedBy(sha3, other.publicKey))
+        assertTrue(signedBy(root, root.publicKey))
+    }
+
+    @Test
     fun otherFilesHoldNoCertificate() {
         assertTrue(parseCertificates("hello".toByteArray()).isEmpty())
     }

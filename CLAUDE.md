@@ -131,7 +131,7 @@ only. No audio focus handling, headphone-unplug pause or seek controls **(propos
 QR code (Thomas, 2026-12-16; built, not yet tried): a button in the popup under the address, after forward on a wide bar and after share on a narrow one (moved there in 0.0.31, Thomas, 2026-12-26; our own glyph, `QrGlyph`; Thomas found
 Arcticons `qr.svg` barely recognisable at 24 dp) shows the page address as a QR code, black on white, in a dialog (`QrCode.kt`, ZXing core 3.5.4, Apache-2.0; unit tested by decoding).
 
-### Own certificate authorities (Thomas, 2026-12-27; on `feature/ca-certificates`, not yet tried on a device)
+### Own certificate authorities (Thomas, 2026-12-27; on `feature/ca-certificates`; on the tablet the Review dialog opens)
 
 GeckoView has no public way to add a CA to the browser itself. The one opening is `setEnterpriseRootsEnabled`, which
 trusts the CAs the user installed in Android (`AndroidCAStore`, aliases `user:`). Gecko treats every one of them as
@@ -145,6 +145,9 @@ a trusted root, intermediates included, and an app cannot install one (Android 1
   Downloads as `.crt`, and Android's settings open. There is no way past the warning and no per-site exception.
 - The warning page's link holds a random token, so a web page cannot open the review.
 - Epicormick stores only the switch. It is not backed up or synced **(proposed)**.
+- Android has no SHA-3 signatures, and Thomas's root is signed RSA-SHA3-512 (seen 2026-12-28: it was refused as
+  "intermediate"). The self-signature is now checked with Bouncy Castle. Gecko has no SHA-3 either (`pkixder.cpp`), so
+  it only works where nothing below the root is signed with SHA-3; whether it then loads is not yet confirmed.
 
 ### Speed dial (bookmarks)
 

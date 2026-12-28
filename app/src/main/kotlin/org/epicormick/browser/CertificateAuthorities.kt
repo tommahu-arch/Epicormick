@@ -8,6 +8,8 @@ import java.io.ByteArrayInputStream
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.PublicKey
+import java.security.Signature
 import java.security.cert.CertPathBuilder
 import java.security.cert.CertStore
 import java.security.cert.CertificateException
@@ -18,6 +20,7 @@ import java.security.cert.TrustAnchor
 import java.security.cert.X509CertSelector
 import java.security.cert.X509Certificate
 import java.util.Date
+import org.bouncycastle.jce.provider.BouncyCastleProvider
 
 /** The CAs the user installed in Android: the ones GeckoView trusts when asked to. Reads a store: not for the main thread. */
 fun installedAuthorities(): List<X509Certificate> = try {
@@ -41,8 +44,20 @@ fun isSelfSigned(certificate: X509Certificate): Boolean =
             certificate.verify(certificate.publicKey)
             true
         } catch (_: GeneralSecurityException) {
-            false
+            // Also what an algorithm Android lacks ends in (SHA-3 signatures, for one): ask Bouncy Castle.
+            signedBy(certificate, certificate.publicKey)
         }
+
+/** The signature check with Bouncy Castle, which knows more algorithms than Android. */
+fun signedBy(certificate: X509Certificate, key: PublicKey): Boolean = try {
+    Signature.getInstance(certificate.sigAlgOID, BouncyCastleProvider()).run {
+        initVerify(key)
+        update(certificate.tbsCertificate)
+        verify(certificate.signature)
+    }
+} catch (_: GeneralSecurityException) {
+    false
+}
 
 /** The common name of a distinguished name (RFC 2253), else the whole of it. */
 fun commonName(distinguishedName: String): String =
