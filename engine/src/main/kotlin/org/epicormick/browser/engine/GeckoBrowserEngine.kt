@@ -144,6 +144,7 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
 
     private val blocker = GeckoAdBlocker(runtime)
     private val readerExtension = GeckoReader(runtime)
+    private val fieldPosition = GeckoFieldPosition(runtime)
     private val geckoMedia = GeckoMedia()
     override val media: MediaControls get() = geckoMedia
     override val adBlock: AdBlocker get() = blocker
@@ -195,13 +196,14 @@ class GeckoBrowserEngine(context: Context) : BrowserEngine {
     }
 
     override fun createTab(initialUri: String?, private: Boolean, userAgent: UserAgentSpec, popup: Boolean): BrowserTab =
-        GeckoTab(runtime, blocker, readerExtension, initialUri, private, userAgent, popup, { userAgentRule }, { permissionPolicy }, { androidPermissions }, ::online, geckoMedia)
+        GeckoTab(runtime, blocker, readerExtension, fieldPosition, initialUri, private, userAgent, popup, { userAgentRule }, { permissionPolicy }, { androidPermissions }, ::online, geckoMedia)
 }
 
 internal class GeckoTab(
     runtime: GeckoRuntime,
     private val blocker: GeckoAdBlocker,
     private val readerExtension: GeckoReader,
+    private val fieldPosition: GeckoFieldPosition,
     initialUri: String?,
     private: Boolean,
     userAgent: UserAgentSpec,
@@ -260,6 +262,10 @@ internal class GeckoTab(
         return if (network && !online()) LoadError.Offline else found
     }
     private var attachedView: GeckoView? = null
+
+    init {
+        fieldPosition.attach(session) { field -> (attachedView as? PullGeckoView)?.focusField(field) }
+    }
 
     override var onNewWindow: ((String) -> BrowserTab?)? = null
     override var onCloseRequested: (() -> Unit)? = null
@@ -577,6 +583,7 @@ internal class GeckoTab(
         attachedView = null
         blocker.detach(this)
         readerExtension.detach(readerTab)
+        fieldPosition.detach(session)
         media.detach(session)
         session.close()
     }

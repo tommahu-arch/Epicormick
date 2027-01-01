@@ -28,6 +28,8 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
 - **Downloads** that survive a lost connection (resume), keep running with the app out of sight, and can be checked against a published checksum.
 - **Page tools** in the menu: find in page (also Ctrl+F), translate this page, save as PDF, print, full-page screenshot, user agent (per tab, or remembered for a site and its subdomains), "Search in new tab" for selected text, downloads.
 - **Start page** (bookmarks, the search engine's page or your own) and **passkeys** (partial: see the changelog).
+- **Floating keyboards:** Epicormick tells the keyboard where the focused text field is, so that one which steps aside
+  (such as [Adripio](https://github.com/tommahu-arch/Adripio)) can keep clear of it.
 - **Default browser.** Epicormick handles web links; Settings opens Android's default apps screen to choose any browser.
 
 ## Install
