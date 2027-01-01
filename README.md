@@ -55,6 +55,12 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.36
+
+- **Floating keyboards can keep clear of the field you type in:** Epicormick tells the keyboard where the focused
+  text field is. With [Adripio](https://github.com/tommahu-arch/Adripio) 0.0.16 the floating keyboard moves off it.
+  Tried by hand with a debug build; not yet in embedded frames, private tabs or on zoomed pages.
+
 ### 0.0.35
 
 - **Install downloaded APKs**: opening an `.apk` in Downloads hands it to Android's installer. You first allow
