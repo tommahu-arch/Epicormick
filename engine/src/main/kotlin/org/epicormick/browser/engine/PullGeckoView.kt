@@ -5,8 +5,17 @@
 package org.epicormick.browser.engine
 
 import android.content.Context
+import android.graphics.Matrix
+import android.graphics.RectF
+import android.os.Build
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import android.view.inputmethod.CursorAnchorInfo
+import android.view.inputmethod.EditorBoundsInfo
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
+import android.view.inputmethod.InputMethodManager
 import kotlin.math.abs
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.PanZoomController
@@ -31,6 +40,52 @@ internal class PullGeckoView(
     private var downY = 0f
     private var startY = 0f
     private var downTime = 0L
+
+    /** The text field with focus, in screen coordinates; null if there is none or the page has not said. */
+    private var focusedField: RectF? = null
+
+    /**
+     * A floating keyboard wants to know where the focused field is, to not cover it. GeckoView reports the cursor
+     * only while text is being composed and never the field itself, so the page tells where it is
+     * (GeckoFieldPosition) and it is sent from here: when the page says so and when the keyboard asks.
+     */
+    fun focusField(client: RectF?) {
+        val session = session ?: return
+        focusedField = client?.let {
+            val matrix = Matrix()
+            session.getClientToScreenMatrix(matrix)
+            RectF(it).apply { matrix.mapRect(this) }
+        }
+        reportFocusedField()
+    }
+
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        val connection = super.onCreateInputConnection(outAttrs) ?: return null
+        return object : InputConnectionWrapper(connection, false) {
+            // Android 13 and later call the second one. Both are needed: the wrapper would pass it on past the first.
+            override fun requestCursorUpdates(cursorUpdateMode: Int) =
+                onCursorUpdatesAsked(cursorUpdateMode, super.requestCursorUpdates(cursorUpdateMode))
+
+            override fun requestCursorUpdates(cursorUpdateMode: Int, cursorUpdateFilter: Int) =
+                onCursorUpdatesAsked(cursorUpdateMode, super.requestCursorUpdates(cursorUpdateMode, cursorUpdateFilter))
+        }
+    }
+
+    /** Called on GeckoView's input thread. The field is sent later, so that Android has noted the request by then. */
+    private fun onCursorUpdatesAsked(mode: Int, accepted: Boolean): Boolean {
+        if (mode and InputConnection.CURSOR_UPDATE_IMMEDIATE != 0) postDelayed(::reportFocusedField, REPORT_DELAY_MILLIS)
+        return accepted
+    }
+
+    private fun reportFocusedField() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val field = focusedField ?: return
+        val info = CursorAnchorInfo.Builder()
+            .setMatrix(Matrix()) // the rectangle is in screen coordinates already
+            .setEditorBoundsInfo(EditorBoundsInfo.Builder().setEditorBounds(field).build())
+            .build()
+        context.getSystemService(InputMethodManager::class.java).updateCursorAnchorInfo(this, info)
+    }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
@@ -74,4 +129,8 @@ internal class PullGeckoView(
             detail.handledResult() != PanZoomController.INPUT_RESULT_IGNORED &&
             detail.scrollableDirections() and PanZoomController.SCROLLABLE_FLAG_TOP == 0 &&
             detail.overscrollDirections() and PanZoomController.OVERSCROLL_FLAG_VERTICAL != 0
+
+    private companion object {
+        const val REPORT_DELAY_MILLIS = 100L
+    }
 }

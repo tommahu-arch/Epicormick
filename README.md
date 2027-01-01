@@ -28,6 +28,8 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
 - **Downloads** that survive a lost connection (resume), keep running with the app out of sight, and can be checked against a published checksum.
 - **Page tools** in the menu: find in page (also Ctrl+F), translate this page, save as PDF, print, full-page screenshot, user agent (per tab, or remembered for a site and its subdomains), "Search in new tab" for selected text, downloads.
 - **Start page** (bookmarks, the search engine's page or your own) and **passkeys** (partial: see the changelog).
+- **Floating keyboards:** Epicormick tells the keyboard where the focused text field is, so that one which steps aside
+  (such as [Adripio](https://github.com/tommahu-arch/Adripio)) can keep clear of it.
 - **Default browser.** Epicormick handles web links; Settings opens Android's default apps screen to choose any browser.
 
 ## Install
@@ -52,6 +54,12 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.36
+
+- **Floating keyboards can keep clear of the field you type in:** Epicormick tells the keyboard where the focused
+  text field is. With [Adripio](https://github.com/tommahu-arch/Adripio) 0.0.16 the floating keyboard moves off it.
+  Tried by hand with a debug build; not yet in embedded frames, private tabs or on zoomed pages.
 
 ### 0.0.35
 
