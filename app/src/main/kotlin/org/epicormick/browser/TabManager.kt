@@ -166,6 +166,15 @@ class TabManager(
     }
 
     /**
+     * A swipe on the address bar: selects the next or previous tab in tree order ([TabTree.neighbour]). In split
+     * view the other pane's tab is passed over, so the focus stays in this pane.
+     */
+    fun selectNeighbour(forward: Boolean) {
+        val other = split?.let { if (it.firstId == selectedId) it.secondId else it.firstId }
+        history.tree.neighbour(selectedId, forward, skip = other)?.let(::select)
+    }
+
+    /**
      * A new child of [parentId] (default: the current tab). Selected, unless [select] is false (a background
      * tab: it loads, but the current tab stays in front). Returns its id.
      */
@@ -481,6 +490,12 @@ class TabManager(
     fun setBranchLocked(id: String, locked: Boolean) = change { it.setBranchLocked(id, locked) }
 
     fun setCollapsed(id: String, collapsed: Boolean) = change { it.setCollapsed(id, collapsed) }
+
+    /** Unfolds whatever hides [id] in the tree. Changes nothing (so Undo stays) when it already shows. */
+    fun reveal(id: String) {
+        val folded = history.tree.ancestors(id).filter { history.tree[it]?.collapsed == true }
+        if (folded.isNotEmpty()) change { tree -> folded.fold(tree) { t, node -> t.setCollapsed(node, false) } }
+    }
 
     /** Moves [id] and its descendants under [newParentId] (null = top level) at [index]. False if refused. */
     fun move(id: String, newParentId: String?, index: Int): Boolean {

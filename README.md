@@ -53,6 +53,14 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.34
+
+- **Swipe the address bar** to change tab: left to right goes to the next tab (a tab's children, then the next
+  branch), right to left to the previous one. Not yet tried by hand.
+- The tab tree opens at the current tab, unfolding its branch if needed, and draws the levels of a deep tree closer
+  together so titles stay readable.
+- Links that other apps send with a content type (such as `text/html`) can now be opened in Epicormick.
+
 ### 0.0.33
 
 - **Your own certificate authorities** (optional, off by default): Settings > Certificates can make Epicormick trust

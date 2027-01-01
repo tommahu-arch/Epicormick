@@ -71,6 +71,18 @@
                 <data android:scheme="http" />
                 <data android:scheme="https" />
             </intent-filter>
+            <!-- The same links sent with a content type (seen: Dealabs asks for text/html). A filter of its own,
+                 because one that names a type no longer matches links sent without one. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/xhtml+xml" />
+            </intent-filter>
             <!-- Text or a link shared from another app ("Share" > Epicormick): opens the link, or searches the text. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

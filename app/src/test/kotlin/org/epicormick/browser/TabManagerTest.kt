@@ -81,6 +81,29 @@ class TabManagerTest {
     private val TabManager.selected get() = state.value.selectedId
     private fun FakeEngine.tabFor(url: String) = created.last { it.initialUri == url }
 
+    @Test fun swipingInSplitViewKeepsTheOtherPaneAndTheFocus() {
+        val m = manager()
+        val second = m.newChild()
+        val third = m.newChild("t1")
+        m.select("t1")
+        assertTrue(m.startSplit(second))
+        m.selectNeighbour(forward = true)
+        assertEquals(third, m.selected)
+        assertEquals(third, m.state.value.split?.firstId)
+        assertEquals(second, m.state.value.split?.secondId)
+    }
+
+    @Test fun revealUnfoldsEveryFoldedAncestor() {
+        val m = manager()
+        val child = m.newChild()
+        val grandchild = m.newChild(child)
+        m.setCollapsed(child, true)
+        m.setCollapsed("t1", true)
+        m.reveal(grandchild)
+        assertFalse(m.state.value.tree["t1"]!!.collapsed)
+        assertFalse(m.state.value.tree[child]!!.collapsed)
+    }
+
     @Test fun startsWithOneHomeTabSelectedAndLive() {
         val m = manager()
         assertEquals("t1", m.selected)
