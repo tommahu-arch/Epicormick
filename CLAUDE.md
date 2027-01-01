@@ -703,6 +703,10 @@ tried: a CA installed while the app is running without a restart (not reported),
 shrinking indent, second link filter for links sent with a MIME type (Dealabs sends `text/html`; checked on the phone
 with `cmd package query-activities`).
 
+**v0.0.35 published (2027-01-01)**, on Thomas's go-ahead, before a hand test: install downloaded APKs (Thomas): `REQUEST_INSTALL_PACKAGES`; a file named
+`.apk` is opened from Downloads with the package type whatever the server sent; Settings > Downloads shows whether
+Android allows Epicormick to install apps and opens that page.
+
 ## To confirm
 
 - All items marked **(proposed)**

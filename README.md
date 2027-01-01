@@ -53,6 +53,12 @@ Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView
 
 ## Changelog
 
+### 0.0.35
+
+- **Install downloaded APKs**: opening an `.apk` in Downloads hands it to Android's installer. You first allow
+  Epicormick to install apps (Settings > Downloads); Android still asks you to confirm each installation. Not yet
+  tried by hand.
+
 ### 0.0.34
 
 - **Swipe the address bar** to change tab: left to right goes to the next tab (a tab's children, then the next
