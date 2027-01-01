@@ -44,6 +44,9 @@ Appears when a tab is selected. Top or bottom, set in Settings.
 - Tapping the address shows back, reload (`x` stops a load) and forward under it, in that order (Thomas, 2026-12-09;
   no reload button in the bar)
 - Bookmark the current page
+- Swipe along the bar to change tab (Thomas, 2027-01-01): left to right = next, right to left = previous, in tree
+  order (a tab, its children, then the next branch; folded branches included, wraps at the ends). Off while the
+  address is being edited. In split view it changes the bar's own pane and skips the other pane's tab
 - Clear address button (Thomas, 2026-12-26): always shown at the end of the bar, phone and tablet; empties the field and keeps focus
 
 **(proposed)**
@@ -58,6 +61,8 @@ Appears when a tab is selected. Top or bottom, set in Settings.
 
 - Tabs opened from the current tab become its children
 - A parent has an arrow to fold/unfold its branch
+- Opening the tree scrolls to the current tab and unfolds its branch (Thomas, 2027-01-01)
+- The indent per level shrinks in a deep tree so titles keep at least 160 dp (Thomas, 2027-01-01)
 - Drag and drop restructures the tree
 - Each tab is drawn as a pill linked to others, like a mind map
 - Long-press menu: close tab, close branch, lock/unlock, new child
@@ -693,6 +698,10 @@ they could not be seen. Not yet tried by hand.
 **v0.0.33 published (2026-12-28)**, on Thomas's go-ahead: own certificate authorities (see the product spec). Seen on
 the tablet in the debug build: the Review dialog, the root accepted, and the site loading with the switch on. Not
 tried: a CA installed while the app is running without a restart (not reported), a private tab, the release build.
+
+**0.0.34 (test build, not published)**: swipe on the address bar between tabs, tree opens at the current tab with a
+shrinking indent, second link filter for links sent with a MIME type (Dealabs sends `text/html`; checked on the phone
+with `cmd package query-activities`).
 
 ## To confirm
 

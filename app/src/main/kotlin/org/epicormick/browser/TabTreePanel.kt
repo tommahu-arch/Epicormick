@@ -13,6 +13,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.epicormick.browser.text.PageMatch
 import org.epicormick.browser.text.PageTexts
@@ -28,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.zIndex
@@ -44,6 +46,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -74,9 +77,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -139,12 +144,26 @@ fun TabTreePanel(
     val rowsNow by rememberUpdatedState(rows)
     val tabsNow by rememberUpdatedState(tabs)
     val rowHeightPx = with(LocalDensity.current) { ROW_HEIGHT.toPx() }
+    // The tree opens with the current tab in the middle of the list.
+    val list = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        val current = tabsNow.selectedId
+        manager.reveal(current)
+        val index = snapshotFlow { rowsNow.indexOfFirst { it.node.id == current } }.first { it >= 0 }
+        val height = snapshotFlow { list.layoutInfo.viewportSize.height }.first { it > 0 }
+        list.scrollToItem(index, -((height - rowHeightPx.toInt()) / 2).coerceAtLeast(0))
+    }
     // Drag and drop: the tab being dragged, how far it has moved, and where it would land.
     var dragId by remember { mutableStateOf<String?>(null) }
     var dragStart by remember { mutableStateOf(0) }
     var dragDy by remember { mutableStateOf(0f) }
     var dragDx by remember { mutableStateOf(0f) }
     val indentPx = with(LocalDensity.current) { INDENT.toPx() }
+    // A deep tree draws its levels closer together, so that titles keep their room. Dragging sideways still
+    // takes a full INDENT of finger travel per level.
+    var listWidthPx by remember { mutableStateOf(0) }
+    val deepest = rows.maxOfOrNull { it.depth } ?: 0
+    val indent = if (listWidthPx == 0) INDENT else indentStep(with(LocalDensity.current) { listWidthPx.toDp() }, deepest)
     fun dropFor(id: String, tree: org.epicormick.browser.tree.TabTree, current: List<org.epicormick.browser.tree.TabRow>) =
         resolveDrop(tree, current, id, dragStart * rowHeightPx + rowHeightPx / 2 + dragDy, dragDx, rowHeightPx, indentPx)
     val drop = dragId?.let { dropFor(it, tabs.tree, rows) }
@@ -183,7 +202,11 @@ fun TabTreePanel(
                 }
             }
         }
-        LazyColumn(userScrollEnabled = dragId == null, modifier = Modifier.padding(bottom = 8.dp)) {
+        LazyColumn(
+            state = list,
+            userScrollEnabled = dragId == null,
+            modifier = Modifier.padding(bottom = 8.dp).onSizeChanged { listWidthPx = it.width },
+        ) {
             items(rows, key = { it.node.id }) { row ->
                 val node = row.node
                 val selected = node.id == tabs.selectedId
@@ -203,7 +226,7 @@ fun TabTreePanel(
                                     else -> null
                                 }
                                 if (y != null) {
-                                    val x = (8.dp + INDENT * d.depth).toPx()
+                                    val x = (8.dp + indent * d.depth).toPx()
                                     drawLine(accent, Offset(x, y), Offset(size.width, y), strokeWidth = 4f)
                                 }
                             }
@@ -230,7 +253,7 @@ fun TabTreePanel(
                                 },
                                 onLongClick = { menuFor = node.id },
                             )
-                            .padding(start = 4.dp + INDENT * row.depth),
+                            .padding(start = 4.dp + indent * row.depth),
                     ) {
                         // The grip: drag it to move the tab, with its children, onto another branch.
                         Text(
@@ -392,6 +415,17 @@ private fun PageMatchRow(match: PageMatch, info: TabInfo?, icon: ImageBitmap?, s
 
 private val ROW_HEIGHT = 48.dp
 private val INDENT = 20.dp
+
+/** What a row needs besides its indent: grip, arrow, site icon, close button and margins. */
+private val ROW_FIXED = 140.dp
+private val MIN_TITLE = 160.dp
+
+/** The indent of one level in a list [width] wide whose deepest row is at depth [deepest]. */
+private fun indentStep(width: Dp, deepest: Int): Dp {
+    if (deepest == 0) return INDENT
+    val room = (width - ROW_FIXED - MIN_TITLE).coerceAtLeast(0.dp)
+    return minOf(INDENT, room / deepest)
+}
 
 /** The icon of a settings tab: the gear of the Settings menu entry. */
 @Composable

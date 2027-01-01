@@ -4,6 +4,8 @@
 
 package org.epicormick.browser
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import org.epicormick.browser.history.HistoryEntry
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -822,6 +824,10 @@ private fun BrowserPane(
                 resolveInput(text, searchEngine)?.let(openFromAddressBar) ?: focusManager.clearFocus()
             },
             onTyped = { typedAddress = it },
+            onSwipe = { forward ->
+                historyOpen = false; downloadsOpen = false; aboutOpen = false; dependenciesOpen = false
+                manager.selectNeighbour(forward)
+            },
             modifier = barModifier,
         )
     }
@@ -1455,6 +1461,8 @@ private fun AddressBar(
     onTyped: (String?) -> Unit,
     onFocus: (Boolean) -> Unit,
     compact: Boolean,
+    /** A sideways swipe on the bar: left to right is [forward] (the next tab), right to left the previous one. */
+    onSwipe: (forward: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -1491,7 +1499,8 @@ private fun AddressBar(
         contentColor = bar.content,
         tonalElevation = 6.dp,
         shadowElevation = 4.dp,
-        modifier = modifier,
+        // While the address is being edited, dragging moves the cursor and the selection instead.
+        modifier = modifier.horizontalSwipe(enabled = { !focused }, onSwipe = onSwipe),
     ) {
         // A colour of the user's: the bar's text and icons (drawn in onSurface) take a colour that reads on it.
         MaterialTheme(colorScheme = bar.scheme) {
@@ -1601,6 +1610,40 @@ private fun AddressBar(
                 Icon(Icons.Default.Close, contentDescription = "Clear address")
             }
         }
+        }
+    }
+}
+
+/**
+ * Reports a mostly horizontal swipe of at least 48 dp. It watches before the children do and, once the finger
+ * moves sideways, consumes it so no button is clicked and no text is scrolled. Taps pass through untouched.
+ */
+@Composable
+private fun Modifier.horizontalSwipe(enabled: () -> Boolean, onSwipe: (rightwards: Boolean) -> Unit): Modifier {
+    val isEnabled by rememberUpdatedState(enabled)
+    val report by rememberUpdatedState(onSwipe)
+    return pointerInput(Unit) {
+        val distance = 48.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (!isEnabled()) return@awaitEachGesture
+            var swiping = false
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                val moved = change.position - down.position
+                if (!swiping) {
+                    val x = kotlin.math.abs(moved.x)
+                    val y = kotlin.math.abs(moved.y)
+                    if (x > viewConfiguration.touchSlop && x > y) swiping = true
+                    else if (y > viewConfiguration.touchSlop) break
+                }
+                if (swiping) change.consume()
+                if (!change.pressed) {
+                    if (swiping && kotlin.math.abs(moved.x) >= distance) report(moved.x > 0)
+                    break
+                }
+            }
         }
     }
 }

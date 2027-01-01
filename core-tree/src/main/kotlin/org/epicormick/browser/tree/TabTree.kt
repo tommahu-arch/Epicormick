@@ -72,6 +72,17 @@ class TabTree private constructor(private val byId: Map<String, TabNode>) {
         return result
     }
 
+    /**
+     * The tab after [id] (before it if not [forward]) in [preorder]: a tab's children come before its next sibling,
+     * folded or not, and the ends wrap around. [skip] is passed over. Null if there is no other tab to go to.
+     */
+    fun neighbour(id: String, forward: Boolean, skip: String? = null): String? {
+        val order = preorder().map { it.id }.filter { it == id || it != skip }
+        val i = order.indexOf(id)
+        if (i < 0 || order.size < 2) return null
+        return order[(i + if (forward) 1 else order.size - 1) % order.size]
+    }
+
     /** What the tree view shows: depth-first, skipping everything under a collapsed node. */
     fun visibleRows(): List<TabRow> {
         val result = ArrayList<TabRow>()

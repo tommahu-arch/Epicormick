@@ -424,4 +424,20 @@ class TabTreeTest {
         assertTrue(u.undo())
         assertSame(before, u.tree)
     }
+
+    @Test fun neighbourWalksChildrenThenTheNextBranchAndWraps() {
+        val tree = TabTree.EMPTY.add("a", null).add("b", null).add("a1", "a").add("a2", "a").setCollapsed("a", true)
+        val forward = generateSequence("a") { tree.neighbour(it, forward = true) }.take(5).toList()
+        assertEquals(listOf("a", "a1", "a2", "b", "a"), forward)
+        assertEquals("b", tree.neighbour("a", forward = false))
+        assertEquals("a2", tree.neighbour("b", forward = false))
+    }
+
+    @Test fun neighbourSkipsATabAndNeedsAnotherOne() {
+        val tree = TabTree.EMPTY.add("a", null).add("b", null).add("c", null)
+        assertEquals("c", tree.neighbour("a", forward = true, skip = "b"))
+        assertNull(TabTree.EMPTY.add("a", null).neighbour("a", forward = true))
+        assertNull(TabTree.EMPTY.add("a", null).add("b", null).neighbour("a", forward = true, skip = "b"))
+        assertNull(tree.neighbour("unknown", forward = true))
+    }
 }
