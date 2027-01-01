@@ -699,7 +699,7 @@ they could not be seen. Not yet tried by hand.
 the tablet in the debug build: the Review dialog, the root accepted, and the site loading with the switch on. Not
 tried: a CA installed while the app is running without a restart (not reported), a private tab, the release build.
 
-**0.0.34 (test build, not published)**: swipe on the address bar between tabs, tree opens at the current tab with a
+**v0.0.34 published (2027-01-01)**, on Thomas's go-ahead, debug build seen on the phone only in part: swipe on the address bar between tabs, tree opens at the current tab with a
 shrinking indent, second link filter for links sent with a MIME type (Dealabs sends `text/html`; checked on the phone
 with `cmd package query-activities`).
 
