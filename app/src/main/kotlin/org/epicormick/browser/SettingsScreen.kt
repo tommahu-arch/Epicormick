@@ -227,6 +227,23 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit, modifier: Modifier
             onChange = store::setAskBeforeDownload,
         )
 
+        val mayInstall = remember(resumed) { context.packageManager.canRequestPackageInstalls() }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxWidth().clickable { openInstallSettings(context) }.padding(vertical = 8.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Install apps (APK files): ${if (mayInstall) "allowed" else "not allowed"}", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Lets a downloaded APK be installed when you open it from Downloads. Android asks you to confirm each installation.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            androidx.compose.material3.OutlinedButton(onClick = { openInstallSettings(context) }) { Text("Change") }
+        }
+
         Section("Sync")
         SyncSettings(settings.downloadFolder)
 
@@ -292,6 +309,18 @@ private fun openDefaultAppsSettings(context: android.content.Context) {
             return
         } catch (_: android.content.ActivityNotFoundException) {
         }
+    }
+}
+
+/** Android's "Install unknown apps" page for Epicormick: only the user can allow it there. */
+private fun openInstallSettings(context: android.content.Context) {
+    val intent = Intent(
+        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+        Uri.parse("package:${context.packageName}"),
+    )
+    try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: android.content.ActivityNotFoundException) {
     }
 }
 

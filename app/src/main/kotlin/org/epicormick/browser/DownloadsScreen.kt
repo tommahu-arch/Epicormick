@@ -221,10 +221,18 @@ private fun statusLine(r: DownloadRecord, now: Long, speed: Long? = null): Strin
     DownloadStatus.Cancelled -> "Cancelled"
 }
 
+/**
+ * The type a downloaded file is opened as. Servers often send an APK as a plain binary file, which Android's
+ * installer does not take, so the name decides for those.
+ */
+internal fun openType(fileName: String, mimeType: String): String =
+    if (fileName.endsWith(".apk", ignoreCase = true)) "application/vnd.android.package-archive"
+    else mimeType.ifEmpty { "*/*" }
+
 private fun open(context: Context, record: DownloadRecord) {
     val uri = record.uri?.let(Uri::parse) ?: return
     val intent = Intent(Intent.ACTION_VIEW)
-        .setDataAndType(uri, record.mimeType.ifEmpty { "*/*" })
+        .setDataAndType(uri, openType(record.fileName, record.mimeType))
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
         context.startActivity(intent)
