@@ -9,7 +9,7 @@ Target device: Samsung Galaxy Tab S12 Ultra (arm64-v8a, Android 10 or later). No
 ## Features
 
 - **Your own certificate authorities** (off by default): trust the CAs installed in Android, and review a refused certificate against your root.
-- **Tree tabs.** A tab opened from another becomes its child. Fold and unfold branches, drag to restructure, lock a tab or a branch, close a tab / a branch / all other branches, undo for every close, recently closed tabs. A magnifier at the top of the tree finds tabs by title, address or the text of their page, loaded or not.
+- **Tree tabs.** A link or selected text opened from a page becomes its child; a typed address, a bookmark or a history entry starts a new branch. Fold and unfold branches, drag to restructure, lock a tab or a branch, close a tab / a branch / all other branches, undo for every close, recently closed tabs. A magnifier at the top of the tree finds tabs by title, address or the text of their page, loaded or not.
 - **Islands.** A pill (tab count, new tab, private mode, home, menu) and an address bar with the search engine, uBlock Origin shield, site permissions eye, connection lock, reader view, bookmark, copy-address, share and QR code buttons. Audio and video keep playing with the app out of sight, with media controls in the notifications. Tapping the address shows back, reload and forward under it.
 - **Reader view**: the article alone, with text size, theme (auto, light, sepia, dark) and font, using Mozilla's Readability.
 - **Site permissions**: location, camera, microphone, autoplay (blocked by default), protected content (DRM) and devices on your network, asked per site and remembered; the eye shows what a site may use (red while it uses the camera, microphone or location). No notifications.
@@ -54,6 +54,13 @@ JDK 17, Android SDK with platform 37.2 (`local.properties`).
 Modules: `:core-tree` (pure Kotlin tab tree and its rules), `:engine` (GeckoView behind a small interface), `:app` (Compose UI, settings, persistence). See `CLAUDE.md` for the spec and the engineering rules.
 
 ## Changelog
+
+### 0.0.37
+
+- **Unrelated pages start a new branch**: a typed address or search, a suggestion, a history entry or a link from
+  another app now opens a top-level branch. Links and selected text opened from a page stay its children. A tab made
+  with `+` moves to the top level once you load an address or bookmark in it. Installed on the tablet as a debug
+  build; not yet tried by hand.
 
 ### 0.0.36
 

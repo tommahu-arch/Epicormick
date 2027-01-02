@@ -171,10 +171,8 @@ class MainActivity : ComponentActivity() {
         val uri = android.net.Uri.parse(target)
         val spaces = app.spaces
         spaces.hidePrivate()
-        // The home screen (a blank tab) takes the link; a page in front is kept, and the link gets a tab of its own.
-        val current = spaces.classic.state.value.current
-        val url = current.state.value.url
-        if (url.isEmpty() || url == "about:blank") current.load(uri.toString()) else spaces.classic.newRoot(uri = uri.toString())
+        // The home screen (a blank tab) takes the link; a page in front is kept, and the link gets a branch of its own.
+        spaces.classic.openUnrelated(uri.toString())
         // Handled: a later recreation of the activity must not open it again.
         intent.action = null
     }
