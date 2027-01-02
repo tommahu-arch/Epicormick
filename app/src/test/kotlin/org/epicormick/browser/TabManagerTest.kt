@@ -81,6 +81,36 @@ class TabManagerTest {
     private val TabManager.selected get() = state.value.selectedId
     private fun FakeEngine.tabFor(url: String) = created.last { it.initialUri == url }
 
+    @Test fun anUnrelatedAddressOnAPageStartsANewBranch() {
+        val m = manager()
+        val child = m.newChild(uri = "https://a.example/")
+        m.openUnrelated("https://b.example/")
+        assertEquals("t1($child),t3", m.shape())
+        assertEquals("t3", m.selected)
+        assertEquals("https://a.example/", engine.tabFor("https://a.example/").state.value.url)
+    }
+
+    @Test fun aPlusTabMovesToANewBranchWhenItGetsAnAddress() {
+        val m = manager()
+        val plus = m.newTab()
+        assertEquals("t1($plus)", m.shape())
+        m.openUnrelated("https://b.example/")
+        assertEquals("t1,$plus", m.shape())
+        assertNull(m.state.value.tree[plus]!!.openedFrom)
+        assertEquals("https://b.example/", m.state.value.current.state.value.url)
+        // Placed now: going home and picking something else stays in this tab.
+        m.state.value.current.load("about:blank")
+        m.openUnrelated("https://c.example/")
+        assertEquals("t1,$plus", m.shape())
+    }
+
+    @Test fun aNewChildFromTheTreeKeepsItsPlace() {
+        val m = manager()
+        val child = m.newChild()
+        m.openUnrelated("https://b.example/")
+        assertEquals("t1($child)", m.shape())
+    }
+
     @Test fun swipingInSplitViewKeepsTheOtherPaneAndTheFocus() {
         val m = manager()
         val second = m.newChild()

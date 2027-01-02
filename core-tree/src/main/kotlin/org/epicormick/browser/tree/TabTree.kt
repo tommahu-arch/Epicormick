@@ -186,6 +186,13 @@ class TabTree private constructor(private val byId: Map<String, TabNode>) {
         return TabTree(result)
     }
 
+    /**
+     * Makes [id], with everything below it, the last top-level branch, no longer opened from any tab.
+     * Returns null for an unknown id.
+     */
+    fun moveToNewBranch(id: String): TabTree? =
+        move(id, null, Int.MAX_VALUE)?.update(id) { it.copy(openedFrom = null) }
+
     /** A text form for saving to disk. Read it back with [parse]. */
     fun serialize(): String = buildString {
         append(HEADER).append('\n')

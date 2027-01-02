@@ -101,6 +101,8 @@ class TabManager(
     private var lastCloseEntryId: String? = null // the closed-tabs entry made by the close that Undo would reverse
     private val recent = ArrayList<String>() // tab ids, the one in front first, then the one before it...
     private val recordedUrl = HashMap<String, String>() // per tab: the address last reported as a visit
+    // Blank tabs placed under a parent by default (`+`, split view), not by choice. Not saved.
+    private val unplaced = HashSet<String>()
 
     /** A page finished loading in some tab: its address and title. Set by the app to feed the history. */
     var onVisit: ((url: String, title: String) -> Unit)? = null
@@ -184,6 +186,32 @@ class TabManager(
     fun newRoot(uri: String? = null): String = addTab(null, uri)
 
     /**
+     * The `+` button: a blank child of the current tab. It stays there only if the user builds on it; an address
+     * loaded through [openUnrelated] takes it to the top level. Returns its id.
+     */
+    fun newTab(): String = newChild().also { unplaced += it }
+
+    /**
+     * Opens an address that does not come from the page of [tabId]: typed, a suggestion, a bookmark, a history
+     * entry or another app. A page stays as it is and the address starts a new top-level branch. A blank tab
+     * takes the address itself, and one from [newTab] moves to the top level first.
+     */
+    fun openUnrelated(uri: String, tabId: String = selectedId) {
+        val tab = live[tabId]?.tab
+        val url = tab?.state?.value?.url
+        val blank = infos[tabId]?.url != SETTINGS_URL && (url == "" || url == "about:blank")
+        if (tab == null || !blank) {
+            newRoot(uri)
+            return
+        }
+        if (unplaced.remove(tabId) && history.tree[tabId]?.parentId != null) {
+            history.tree.moveToNewBranch(tabId)?.let(history::set)
+            commit(saveSoon = true)
+        }
+        tab.load(uri)
+    }
+
+    /**
      * A copy of [id]: a new tab on the same address, right after it among its siblings, and selected.
      * Only the address is copied, not the page's history. Returns the new id, or null for an unknown tab.
      */
@@ -260,6 +288,7 @@ class TabManager(
         if (otherId == null) {
             val first = selectedId
             val second = addTab(first, null, select = false)
+            unplaced += second
             split = SplitPanes(first, second, split?.ratio ?: 0.5f)
             selectedId = second
             ensureLive(second)
@@ -500,6 +529,7 @@ class TabManager(
     /** Moves [id] and its descendants under [newParentId] (null = top level) at [index]. False if refused. */
     fun move(id: String, newParentId: String?, index: Int): Boolean {
         val moved = history.tree.move(id, newParentId, index) ?: return false
+        unplaced -= id // dragged: the user chose its place
         history.set(if (newParentId != null) moved.setCollapsed(newParentId, false) else moved)
         commit(saveSoon = true)
         return true

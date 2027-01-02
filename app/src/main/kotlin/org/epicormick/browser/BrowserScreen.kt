@@ -758,9 +758,10 @@ private fun BrowserPane(
             onDismiss = { sitesOpen = false },
         )
     }
-    // On the home screen an address replaces it; on a page it opens in a new tab, so the page is not lost.
-    val openFromAddressBar: (String) -> Unit = { target ->
-        if (blank) tab.load(target) else { treeOpen = false; manager.newChild(uri = target) }
+    // Typed, suggested, bookmarked and history addresses do not come from the page: see TabManager.openUnrelated.
+    val openUnrelated: (String) -> Unit = { target ->
+        treeOpen = false
+        manager.openUnrelated(target, tabId)
         focusManager.clearFocus()
     }
     val bookmarkPage: () -> Unit = {
@@ -821,7 +822,7 @@ private fun BrowserPane(
             favicons = favicons,
             onEngine = { engineOverride = it },
             onSubmit = { text ->
-                resolveInput(text, searchEngine)?.let(openFromAddressBar) ?: focusManager.clearFocus()
+                resolveInput(text, searchEngine)?.let(openUnrelated) ?: focusManager.clearFocus()
             },
             onTyped = { typedAddress = it },
             onSwipe = { forward ->
@@ -896,7 +897,7 @@ private fun BrowserPane(
                 onClosePrivate = onClosePrivate,
                 onToggleTree = { treeOpen = !treeOpen },
                 onNewTab = {
-                    manager.newChild()
+                    manager.newTab()
                     treeOpen = false
                     addressFocus.requestFocus()
                 },
@@ -918,7 +919,7 @@ private fun BrowserPane(
                 // Pulling the bookmarks down syncs them.
                 BookmarksPullRefresh(modifier = Modifier.fillMaxSize()) {
                     SpeedDial(
-                        bookmarks, favicons, onOpen = tab::load, query = dialQuery, onQuery = { dialQuery = it },
+                        bookmarks, favicons, onOpen = openUnrelated, query = dialQuery, onQuery = { dialQuery = it },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -979,7 +980,7 @@ private fun BrowserPane(
                 HistoryScreen(
                     manager = history,
                     favicons = favicons,
-                    onOpen = { url -> historyOpen = false; tab.load(url) },
+                    onOpen = { url -> historyOpen = false; openUnrelated(url) },
                     onClose = { historyOpen = false },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -990,7 +991,7 @@ private fun BrowserPane(
             if (aboutOpen) {
                 AboutScreen(
                     warn = dependenciesWarn,
-                    onOpenLink = { url -> aboutOpen = false; manager.newChild(uri = url) },
+                    onOpenLink = { url -> aboutOpen = false; manager.newRoot(uri = url) },
                     onDependencies = { aboutOpen = false; dependenciesOpen = true },
                     onClose = { aboutOpen = false },
                     modifier = Modifier.fillMaxSize(),
@@ -1016,7 +1017,7 @@ private fun BrowserPane(
                 AddressSuggestions(
                     entries = suggestions,
                     favicons = favicons,
-                    onOpen = openFromAddressBar,
+                    onOpen = openUnrelated,
                     modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }

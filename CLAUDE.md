@@ -59,7 +59,12 @@ Appears when a tab is selected. Top or bottom, set in Settings.
 
 ### Tab tree
 
-- Tabs opened from the current tab become its children
+- Tabs opened from the current tab become its children: links (new tab, background, split, windows the page opens)
+  and searching text selected in the page
+- What does not come from the page starts a new top-level branch (Thomas, 2027-01-02): a typed address or search,
+  a suggestion, a bookmark, a history entry, a link from another app or from About. A blank tab takes it itself; one
+  made by `+` or split view is a child until then and moves to the top level (`TabManager.openUnrelated`). "New child"
+  in the tree stays a child
 - A parent has an arrow to fold/unfold its branch
 - Opening the tree scrolls to the current tab and unfolds its branch (Thomas, 2027-01-01)
 - The indent per level shrinks in a deep tree so titles keep at least 160 dp (Thomas, 2027-01-01)
@@ -710,6 +715,11 @@ Tried by hand with a debug build; the release APK was not installed. Not tried: 
 **v0.0.35 published (2027-01-01)**, on Thomas's go-ahead, before a hand test: install downloaded APKs (Thomas): `REQUEST_INSTALL_PACKAGES`; a file named
 `.apk` is opened from Downloads with the package type whatever the server sent; Settings > Downloads shows whether
 Android allows Epicormick to install apps and opens that page.
+
+**v0.0.37 published (2027-01-02)**, on Thomas's go-ahead, before a hand test: what does not come from the page starts
+a new branch (see Tab tree). The debug build was installed on the tablet; the release APK was not installed.
+`./gradlew testDebugUnitTest` fails dependency verification for `:engine` (no checksum for
+`guava-parent-33.3.1-android.pom`; `:engine` has no tests): regenerate the checksums.
 
 ## To confirm
 
