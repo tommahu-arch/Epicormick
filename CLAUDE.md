@@ -718,8 +718,8 @@ Android allows Epicormick to install apps and opens that page.
 
 **v0.0.37 published (2027-01-02)**, on Thomas's go-ahead, before a hand test: what does not come from the page starts
 a new branch (see Tab tree). The debug build was installed on the tablet; the release APK was not installed.
-`./gradlew testDebugUnitTest` fails dependency verification for `:engine` (no checksum for
-`guava-parent-33.3.1-android.pom`; `:engine` has no tests): regenerate the checksums.
+The checksum of `guava-parent-33.3.1-android.pom`, which `./gradlew testDebugUnitTest` needs for `:engine`, was
+missing; added after the release, checked against Maven Central.
 
 ## To confirm
 
